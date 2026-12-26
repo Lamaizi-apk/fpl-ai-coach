@@ -1,0 +1,31 @@
+{
+  "name": "fpl-ai-coach",
+  "version": "1.0.0",
+  "description": "Mobile-first Fantasy Premier League AI Coach with live FPL data, tactical pitch view, smart insights, and Android Capacitor support",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "cap:sync": "npx cap sync android",
+    "cap:open": "npx cap open android"
+  },
+  "keywords": [
+    "fpl",
+    "fantasy-premier-league",
+    "ai-coach",
+    "pwa",
+    "capacitor",
+    "android"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

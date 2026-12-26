@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d14" />
+  <meta name="description" content="FPL AI Coach — Mobile-first Fantasy Premier League tactical analytics, transfer suggestions, FDR matrix, and AI assistant." />
+  <title>FPL AI Coach</title>
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sticky Header -->
+    <header class="app-header">
+      <div class="header-top">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">FPL</div>
+          <h1 class="brand-title" data-i18n="appTitle">FPL AI Coach</h1>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="langToggleBtn" class="icon-btn" aria-label="Toggle Language">عربي</button>
+          <button type="button" id="settingsBtn" class="icon-btn" aria-label="Settings">⚙️</button>
+        </div>
+      </div>
+
+      <div class="deadline-strip">
+        <div class="deadline-label">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="nextGwLabel">GW --</span>
+          <span>·</span>
+          <span data-i18n="nextDeadline">Deadline</span>
+        </div>
+        <div id="deadlineCountdown" class="countdown-box" dir="ltr">--d : --h : --m : --s</div>
+      </div>
+
+      <form id="teamForm" class="team-loader">
+        <input
+          id="teamIdInput"
+          class="team-input"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          data-i18n-placeholder="teamIdPlaceholder"
+          placeholder="Team ID (e.g. 123456)"
+          aria-label="FPL Team ID"
+        />
+        <button type="submit" id="loadTeamBtn" class="primary-btn" data-i18n="loadTeam">Load</button>
+      </form>
+    </header>
+
+    <!-- Summary Stats -->
+    <section class="stats-strip" aria-label="Squad Summary">
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="totalPoints">Total Pts</div>
+        <div id="statTotalPts" class="stat-value">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="gwPoints">GW Pts</div>
+        <div id="statGwPts" class="stat-value">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="bank">Bank</div>
+        <div id="statBank" class="stat-value accent">£0.0m</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label" data-i18n="squadValue">Value</div>
+        <div id="statValue" class="stat-value">£0.0m</div>
+      </div>
+    </section>
+
+    <div id="dataStatusBanner" class="status-banner" aria-live="polite">...</div>
+
+    <!-- Main Views -->
+    <main class="main-content">
+      <!-- 1. My Squad View -->
+      <section id="view-squad" class="view-section active" aria-labelledby="squadHeading">
+        <div class="section-header">
+          <h2 id="squadHeading" class="section-title" data-i18n="startingXi">Starting XI</h2>
+        </div>
+
+        <div class="pitch-container">
+          <div class="pitch-half-line" aria-hidden="true"></div>
+          <div id="pitchRows"></div>
+        </div>
+
+        <div class="bench-wrap">
+          <h3 class="bench-title" data-i18n="bench">Bench</h3>
+          <div id="benchRow" class="bench-row"></div>
+        </div>
+      </section>
+
+      <!-- 2. Smart Insights View -->
+      <section id="view-insights" class="view-section" aria-labelledby="insightsHeading">
+        <div class="card">
+          <div class="section-header">
+            <h2 id="insightsHeading" class="section-title" data-i18n="captainPickerTitle">Top 3 Captain Picks</h2>
+            <p class="section-sub" data-i18n="captainPickerSub">Ranked by recent form, xPts &amp; next fixture difficulty</p>
+          </div>
+          <div id="captainList" class="captain-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="transfersTitle">Transfer Suggestions</h2>
+            <p class="section-sub" data-i18n="transfersSub">Flagged or low-form players with 3 affordable active replacements</p>
+          </div>
+          <div id="transferList"></div>
+        </div>
+      </section>
+
+      <!-- 3. 5-GW FDR Matrix View -->
+      <section id="view-fdr" class="view-section" aria-labelledby="fdrHeading">
+        <div class="section-header">
+          <h2 id="fdrHeading" class="section-title" data-i18n="fdrMatrixTitle">5-Gameweek FDR Matrix</h2>
+          <p class="section-sub" data-i18n="fdrMatrixSub">Scroll horizontally • 1 (Easiest) to 5 (Hardest)</p>
+        </div>
+        <div class="fdr-scroll-wrap">
+          <table class="fdr-table">
+            <thead id="fdrTableHead"></thead>
+            <tbody id="fdrTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. AI Coach View -->
+      <section id="view-coach" class="view-section" aria-labelledby="coachHeading">
+        <div class="section-header">
+          <h2 id="coachHeading" class="section-title" data-i18n="coachTitle">FPL AI Coach</h2>
+          <p class="section-sub" data-i18n="coachSub">Grounded in live FPL squad &amp; active player data</p>
+        </div>
+
+        <div class="coach-box">
+          <div id="coachChips" class="coach-chips"></div>
+          <div id="coachMessages" class="coach-messages"></div>
+          <form id="coachForm" class="coach-form">
+            <input
+              id="coachInput"
+              class="team-input"
+              type="text"
+              data-i18n-placeholder="coachPlaceholder"
+              placeholder="Ask your AI Coach..."
+              aria-label="Ask AI Coach"
+            />
+            <button type="submit" id="coachSendBtn" class="primary-btn" data-i18n="send">Send</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+      <div class="bottom-nav-inner">
+        <button type="button" class="nav-btn active" data-tab="squad">
+          <span class="nav-icon" aria-hidden="true">⚽</span>
+          <span data-i18n="tabSquad">My Squad</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="insights">
+          <span class="nav-icon" aria-hidden="true">⚡</span>
+          <span data-i18n="tabInsights">Insights</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="fdr">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span data-i18n="tabFdr">FDR Matrix</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="coach">
+          <span class="nav-icon" aria-hidden="true">🤖</span>
+          <span data-i18n="tabCoach">AI Coach</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-card">
+      <h2 id="settingsModalTitle" class="modal-title" data-i18n="settingsTitle">App Settings</h2>
+      <label for="apiBaseUrlInput" class="field-label" data-i18n="apiBaseLabel">Backend API Base URL</label>
+      <input
+        id="apiBaseUrlInput"
+        class="team-input"
+        type="url"
+        dir="ltr"
+        placeholder="https://your-fpl-backend.onrender.com"
+        style="width: 100%;"
+      />
+      <p class="field-hint" data-i18n="apiBaseHint">
+        Leave blank for same-origin web hosting. For Android APK, enter your deployed server URL (e.g. https://your-app.onrender.com).
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="resetSettingsBtn" class="secondary-btn" data-i18n="resetDefault">Reset</button>
+        <button type="button" id="closeSettingsBtn" class="secondary-btn" data-i18n="close">Close</button>
+        <button type="button" id="saveSettingsBtn" class="primary-btn" data-i18n="saveSettings">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/config.js"></script>
+  <script src="/js/i18n.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

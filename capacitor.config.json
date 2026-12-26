@@ -1,0 +1,11 @@
+{
+  "appId": "com.fplaicoach.app",
+  "appName": "FPL AI Coach",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}
