@@ -1,4 +1,6 @@
 (() => {
+  const PLAN_STORAGE_PREFIX = 'fpl_transfer_plan_v1_';
+
   const state = {
     lang: localStorage.getItem('fpl_lang') || 'en',
     activeTab: 'squad',
@@ -15,7 +17,19 @@
     nextEvent: null,
     countdownTimer: null,
     messages: [],
-    isFallback: false
+    isFallback: false,
+    hasError: false,
+
+    // Planner state
+    plannerGw: null,
+    planByGw: {},
+
+    // Stats state
+    statsPos: 'ALL',
+    statsSort: 'xgi',
+
+    // Best Picks state
+    bestPicksGw: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -32,6 +46,26 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function getPlanKey() {
+    const teamId = state.entry?.id || localStorage.getItem('fpl_team_id') || 'default';
+    return `${PLAN_STORAGE_PREFIX}${teamId}`;
+  }
+
+  function loadPlanFromStorage() {
+    try {
+      const raw = localStorage.getItem(getPlanKey());
+      state.planByGw = raw ? JSON.parse(raw) : {};
+    } catch {
+      state.planByGw = {};
+    }
+  }
+
+  function savePlanToStorage() {
+    try {
+      localStorage.setItem(getPlanKey(), JSON.stringify(state.planByGw));
+    } catch {}
   }
 
   function applyLanguage() {
@@ -137,11 +171,353 @@
     benchEl.innerHTML = bench.map(renderPlayerCard).join('');
   }
 
+  // Long-Term Transfer Planner (GW+1 .. GW+6)
+  function renderPlanner() {
+    if (!state.bootstrap || !state.squad.length) return;
+    const startGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
+    const gws = Array.from({ length: 6 }, (_, i) => startGw + i);
+    if (!state.plannerGw || !gws.includes(state.plannerGw)) {
+      state.plannerGw = gws[0];
+    }
+
+    const pillsEl = $('plannerGwPills');
+    if (pillsEl) {
+      pillsEl.innerHTML = gws
+        .map(
+          (gw) =>
+            `<button type="button" class="pill-btn ${gw === state.plannerGw ? 'active' : ''}" data-gw="${gw}">${escapeHtml(t('gwPrefix'))} ${gw}</button>`
+        )
+        .join('');
+      pillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.plannerGw = Number(btn.dataset.gw);
+          renderPlanner();
+        });
+      });
+    }
+
+    const proj = window.FplApi.computeProjectedPlannerState(
+      state.squad,
+      state.bank,
+      state.planByGw,
+      state.bootstrap,
+      state.fixtures,
+      startGw,
+      state.plannerGw
+    );
+
+    const ftText = proj.hitPoints > 0 ? `${proj.freeTransfers} (-${proj.hitPoints} ${t('hitWarning')})` : `${proj.freeTransfers}`;
+    $('plannerFtVal').textContent = ftText;
+    $('plannerBankVal').textContent = `£${proj.bank.toFixed(1)}m`;
+    $('plannerCapVal').textContent = proj.suggestedCaptain
+      ? `${proj.suggestedCaptain.name} (${proj.suggestedCaptain.nextOpponent})`
+      : '—';
+
+    // Planned moves list for selected GW
+    const movesEl = $('plannerMovesList');
+    if (movesEl) {
+      if (!proj.movesForGw.length) {
+        movesEl.innerHTML = `<p style="font-size:12px;color:var(--text-secondary);margin:0;">${escapeHtml(t('noPlannedMoves'))}</p>`;
+      } else {
+        const elMap = new Map((state.bootstrap.elements || []).map((e) => [e.id, e]));
+        movesEl.innerHTML = proj.movesForGw
+          .map((m, idx) => {
+            const outP = elMap.get(m.outId);
+            const inP = elMap.get(m.inId);
+            return `
+              <div class="repl-item" style="margin-bottom:6px;">
+                <div>
+                  <span style="color:#fca5a5;">${escapeHtml(outP?.web_name || m.outId)}</span>
+                  →
+                  <span style="color:var(--accent-emerald);font-weight:700;">${escapeHtml(inP?.web_name || m.inId)}</span>
+                </div>
+                <button type="button" class="mini-btn danger undo-move-btn" data-idx="${idx}">${escapeHtml(t('removeMove'))}</button>
+              </div>
+            `;
+          })
+          .join('');
+
+        movesEl.querySelectorAll('.undo-move-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.idx);
+            const arr = state.planByGw[state.plannerGw] || [];
+            arr.splice(idx, 1);
+            if (!arr.length) delete state.planByGw[state.plannerGw];
+            savePlanToStorage();
+            renderPlanner();
+          });
+        });
+      }
+    }
+
+    // Projected Squad list with Transfer Out buttons
+    const listEl = $('plannerSquadList');
+    if (listEl) {
+      listEl.innerHTML = proj.projectedSquad
+        .map(
+          (p) => `
+          <div class="planner-row">
+            <div class="planner-row-main">
+              <div class="planner-row-name">${escapeHtml(p.name)} <span style="color:var(--text-secondary);font-size:11px;">(${escapeHtml(p.team)} · ${escapeHtml(p.position)})</span></div>
+              <div class="planner-row-sub">£${p.price.toFixed(1)}m · ${escapeHtml(t('formLabel'))} ${p.form} · xGI ${p.xgi}</div>
+            </div>
+            <div class="planner-row-actions">
+              <span class="fdr-pill fdr-${Math.min(5, Math.max(0, p.nextFdr || 3))}">${escapeHtml(p.nextOpponent)}</span>
+              <button type="button" class="mini-btn planner-out-btn" data-id="${p.id}">${escapeHtml(t('transferOut'))}</button>
+            </div>
+          </div>`
+        )
+        .join('');
+
+      listEl.querySelectorAll('.planner-out-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const outId = Number(btn.dataset.id);
+          const outPlayer = proj.projectedSquad.find((x) => x.id === outId);
+          if (outPlayer) openReplacementModal(outPlayer, proj);
+        });
+      });
+    }
+  }
+
+  function openReplacementModal(outPlayer, proj) {
+    const modal = $('plannerModal');
+    const sub = $('plannerModalSub');
+    const list = $('plannerModalList');
+    const maxBudget = Number((outPlayer.price + proj.bank).toFixed(1));
+    const squadIds = new Set(proj.projectedSquad.map((p) => p.id));
+
+    sub.textContent = `${outPlayer.name} (${outPlayer.position}) • Max £${maxBudget.toFixed(1)}m • ${t('gwPrefix')} ${state.plannerGw}`;
+
+    const candidates = window.FplApi
+      .getTopPlayersLeaderboard(state.bootstrap, state.fixtures, state.plannerGw, outPlayer.position, 'xgi', 40)
+      .filter((p) => !squadIds.has(p.id) && p.price <= maxBudget)
+      .slice(0, 15);
+
+    list.innerHTML = candidates
+      .map(
+        (c) => `
+        <div class="planner-row">
+          <div class="planner-row-main">
+            <div class="planner-row-name">${escapeHtml(c.name)} <span style="color:var(--text-secondary);font-size:11px;">(${escapeHtml(c.team)})</span></div>
+            <div class="planner-row-sub">£${c.price.toFixed(1)}m · xGI ${c.xgi} · Form ${c.form}</div>
+          </div>
+          <div class="planner-row-actions">
+            <span class="fdr-pill fdr-${Math.min(5, Math.max(0, c.nextFdr || 3))}">${escapeHtml(c.nextOpponent)}</span>
+            <button type="button" class="mini-btn accent pick-in-btn" data-id="${c.id}">+</button>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    list.querySelectorAll('.pick-in-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inId = Number(btn.dataset.id);
+        if (!state.planByGw[state.plannerGw]) state.planByGw[state.plannerGw] = [];
+        state.planByGw[state.plannerGw].push({ outId: outPlayer.id, inId });
+        savePlanToStorage();
+        modal.classList.remove('open');
+        renderPlanner();
+      });
+    });
+
+    modal.classList.add('open');
+  }
+
+  // Underlying Stats Tab (xG / xGI / xA / xGC)
+  function renderStatsTab() {
+    if (!state.bootstrap) return;
+    const nextGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
+
+    const posList = [
+      { key: 'ALL', label: t('posAll') },
+      { key: 'GKP', label: t('posGkp') },
+      { key: 'DEF', label: t('posDef') },
+      { key: 'MID', label: t('posMid') },
+      { key: 'FWD', label: t('posFwd') }
+    ];
+
+    const posPillsEl = $('statsPosPills');
+    if (posPillsEl) {
+      posPillsEl.innerHTML = posList
+        .map(
+          (p) =>
+            `<button type="button" class="pill-btn ${state.statsPos === p.key ? 'active' : ''}" data-pos="${p.key}">${escapeHtml(p.label)}</button>`
+        )
+        .join('');
+      posPillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.statsPos = btn.dataset.pos;
+          renderStatsTab();
+        });
+      });
+    }
+
+    const players = window.FplApi.getTopPlayersLeaderboard(
+      state.bootstrap,
+      state.fixtures,
+      nextGw,
+      state.statsPos,
+      state.statsSort,
+      20
+    );
+
+    const pHead = $('playersStatsHead');
+    const pBody = $('playersStatsBody');
+    if (pHead && pBody) {
+      pHead.innerHTML = `
+        <tr>
+          <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
+          <th>xGI</th>
+          <th>xG</th>
+          <th>xA</th>
+          <th>${escapeHtml(t('formLabel'))}</th>
+          <th>${escapeHtml(t('priceLabel'))}</th>
+        </tr>
+      `;
+      pBody.innerHTML = players
+        .map(
+          (p) => `
+          <tr>
+            <td class="fdr-sticky">${escapeHtml(p.name)} <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.team)}</span></td>
+            <td class="num-cell" style="color:var(--accent-emerald);">${p.xgi.toFixed(2)}</td>
+            <td class="num-cell">${p.xg.toFixed(2)}</td>
+            <td class="num-cell">${p.xa.toFixed(2)}</td>
+            <td class="num-cell">${p.form.toFixed(1)}</td>
+            <td class="num-cell">£${p.price.toFixed(1)}m</td>
+          </tr>`
+        )
+        .join('');
+    }
+
+    const teamStats = window.FplApi.getTeamUnderlyingStats(state.bootstrap);
+    const tHead = $('teamStatsHead');
+    const tBody = $('teamStatsBody');
+    if (tHead && tBody) {
+      tHead.innerHTML = `
+        <tr>
+          <th class="fdr-sticky">${escapeHtml(t('teamCol'))}</th>
+          <th>${escapeHtml(t('attackXg'))}</th>
+          <th>${escapeHtml(t('defenseXgc'))}</th>
+          <th>${escapeHtml(t('netXg'))}</th>
+        </tr>
+      `;
+      tBody.innerHTML = teamStats
+        .map(
+          (tm) => `
+          <tr>
+            <td class="fdr-sticky">${escapeHtml(tm.shortName)}</td>
+            <td class="num-cell" style="color:var(--accent-emerald);">${tm.attackXg.toFixed(2)}</td>
+            <td class="num-cell" style="color:#fca5a5;">${tm.defenseXgc.toFixed(2)}</td>
+            <td class="num-cell">${tm.netXg > 0 ? '+' : ''}${tm.netXg.toFixed(2)}</td>
+          </tr>`
+        )
+        .join('');
+    }
+  }
+
+  // Best Picks per Gameweek (GW+1..GW+5)
+  function renderBestPicks() {
+    if (!state.bootstrap) return;
+    const startGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
+    const gws = Array.from({ length: 5 }, (_, i) => startGw + i);
+    if (!state.bestPicksGw || !gws.includes(state.bestPicksGw)) {
+      state.bestPicksGw = gws[0];
+    }
+
+    const pillsEl = $('bestPicksGwPills');
+    if (pillsEl) {
+      pillsEl.innerHTML = gws
+        .map(
+          (gw) =>
+            `<button type="button" class="pill-btn ${gw === state.bestPicksGw ? 'active' : ''}" data-gw="${gw}">${escapeHtml(t('gwPrefix'))} ${gw}</button>`
+        )
+        .join('');
+      pillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.bestPicksGw = Number(btn.dataset.gw);
+          renderBestPicks();
+        });
+      });
+    }
+
+    const picksByPos = window.FplApi.getBestPicksForGw(state.bootstrap, state.fixtures, state.bestPicksGw);
+    const container = $('bestPicksContainer');
+    if (!container) return;
+
+    container.innerHTML = ['GKP', 'DEF', 'MID', 'FWD']
+      .map((pos) => {
+        const list = picksByPos[pos] || [];
+        return `
+          <div class="best-pick-pos">
+            <h3 class="best-pick-pos-title">${escapeHtml(pos)}</h3>
+            ${list
+              .map(
+                (p) => `
+                <div class="planner-row">
+                  <div class="planner-row-main">
+                    <div class="planner-row-name">${escapeHtml(p.name)} <span style="color:var(--text-secondary);font-size:11px;">(${escapeHtml(p.team)})</span></div>
+                    <div class="planner-row-sub">£${p.price.toFixed(1)}m · xGI ${p.xgi} · Form ${p.form}</div>
+                  </div>
+                  <div class="planner-row-actions">
+                    <span class="fdr-pill fdr-${Math.min(5, Math.max(0, p.nextFdr || 3))}">${escapeHtml(p.nextOpponent)}</span>
+                    <button type="button" class="mini-btn accent add-to-plan-btn" data-id="${p.id}" data-pos="${p.elementType}" data-price="${p.price}">${escapeHtml(t('addToPlan'))}</button>
+                  </div>
+                </div>`
+              )
+              .join('')}
+          </div>
+        `;
+      })
+      .join('');
+
+    container.querySelectorAll('.add-to-plan-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const inId = Number(btn.dataset.id);
+        const posType = Number(btn.dataset.pos);
+        const inPrice = Number(btn.dataset.price);
+        const targetGw = state.bestPicksGw;
+
+        const proj = window.FplApi.computeProjectedPlannerState(
+          state.squad,
+          state.bank,
+          state.planByGw,
+          state.bootstrap,
+          state.fixtures,
+          startGw,
+          targetGw
+        );
+
+        const alreadyIn = proj.projectedSquad.some((p) => p.id === inId);
+        if (alreadyIn) {
+          state.plannerGw = targetGw;
+          switchTab('planner');
+          renderPlanner();
+          return;
+        }
+
+        const outCandidate = proj.projectedSquad
+          .filter((p) => p.elementType === posType && p.price + proj.bank >= inPrice)
+          .sort((a, b) => (a.status !== 'a' ? -1 : b.status !== 'a' ? 1 : a.form - b.form))[0];
+
+        if (!outCandidate) {
+          alert(t('noAffordableSlot'));
+          return;
+        }
+
+        if (!state.planByGw[targetGw]) state.planByGw[targetGw] = [];
+        state.planByGw[targetGw].push({ outId: outCandidate.id, inId });
+        savePlanToStorage();
+        state.plannerGw = targetGw;
+        switchTab('planner');
+        renderPlanner();
+      });
+    });
+  }
+
   function renderInsights() {
     if (!state.bootstrap) return;
     const nextGwId = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
 
-    // 1. Captain Picker
     const captains = window.FplApi.computeCaptainPicks(
       state.squad,
       state.bootstrap,
@@ -167,7 +543,6 @@
         .join('');
     }
 
-    // 2. Transfer Suggestions (strictly active status === 'a' replacements)
     const suggestions = window.FplApi.computeTransferSuggestions(
       state.squad,
       state.bootstrap,
@@ -215,6 +590,8 @@
           .join('');
       }
     }
+
+    renderBestPicks();
   }
 
   function renderFdrMatrix() {
@@ -282,6 +659,8 @@
   function renderAll() {
     renderStats();
     renderSquad();
+    renderPlanner();
+    renderStatsTab();
     renderInsights();
     renderFdrMatrix();
     renderMessages();
@@ -322,7 +701,7 @@
       });
 
       state.messages.push({ role: 'assistant', text: res.reply || '...' });
-    } catch (err) {
+    } catch {
       state.messages.push({
         role: 'assistant',
         text: state.lang === 'ar'
@@ -352,6 +731,7 @@
       localStorage.setItem('fpl_team_id', cleanId);
       const entry = await window.FplApi.fetchEntry(cleanId);
       state.entry = entry;
+      loadPlanFromStorage();
 
       const events = state.bootstrap?.events || [];
       const currentGw = window.FplApi.getCurrentEventId(events, entry);
@@ -369,8 +749,8 @@
       state.totalPoints = hist.total_points ?? entry.summary_overall_points ?? 0;
       state.gwPoints = hist.points ?? 0;
       state.isFallback = Boolean(state.bootstrap?._fallback || entry?._fallback || picks?._fallback);
-
       state.hasError = false;
+
       renderAll();
     } catch (err) {
       console.error('Failed loading team:', err);
@@ -395,35 +775,31 @@
     });
   }
 
-  function setupSettingsModal() {
-    const modal = $('settingsModal');
-    const openBtn = $('settingsBtn');
-    const closeBtn = $('closeSettingsBtn');
-    const saveBtn = $('saveSettingsBtn');
-    const resetBtn = $('resetSettingsBtn');
+  function setupModals() {
+    const settingsModal = $('settingsModal');
     const urlInput = $('apiBaseUrlInput');
 
-    openBtn?.addEventListener('click', () => {
+    $('settingsBtn')?.addEventListener('click', () => {
       urlInput.value = window.FplApi.getApiBaseUrl();
-      modal.classList.add('open');
+      settingsModal.classList.add('open');
     });
-
-    closeBtn?.addEventListener('click', () => {
-      modal.classList.remove('open');
+    $('closeSettingsBtn')?.addEventListener('click', () => settingsModal.classList.remove('open'));
+    settingsModal?.addEventListener('click', (e) => {
+      if (e.target === settingsModal) settingsModal.classList.remove('open');
     });
-
-    modal?.addEventListener('click', (e) => {
-      if (e.target === modal) modal.classList.remove('open');
-    });
-
-    resetBtn?.addEventListener('click', () => {
+    $('resetSettingsBtn')?.addEventListener('click', () => {
       urlInput.value = '';
     });
-
-    saveBtn?.addEventListener('click', () => {
+    $('saveSettingsBtn')?.addEventListener('click', () => {
       window.FplApi.setApiBaseUrl(urlInput.value);
-      modal.classList.remove('open');
+      settingsModal.classList.remove('open');
       initData();
+    });
+
+    const plannerModal = $('plannerModal');
+    $('closePlannerModalBtn')?.addEventListener('click', () => plannerModal.classList.remove('open'));
+    plannerModal?.addEventListener('click', (e) => {
+      if (e.target === plannerModal) plannerModal.classList.remove('open');
     });
   }
 
@@ -437,6 +813,7 @@
       state.fixtures = Array.isArray(fixtures) ? fixtures : [];
       state.nextEvent = window.FplApi.getNextEvent(bootstrap.events || []);
       state.isFallback = Boolean(bootstrap._fallback);
+      state.hasError = false;
 
       startCountdown();
 
@@ -453,6 +830,9 @@
       await loadTeam(savedTeamId);
     } catch (err) {
       console.error('Bootstrap error:', err);
+      state.hasError = true;
+      state.isFallback = true;
+      renderAll();
     }
   }
 
@@ -464,7 +844,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     registerServiceWorker();
-    setupSettingsModal();
+    setupModals();
 
     $('langToggleBtn')?.addEventListener('click', () => {
       state.lang = state.lang === 'en' ? 'ar' : 'en';
@@ -480,6 +860,17 @@
     $('coachForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       sendCoachMessage($('coachInput').value);
+    });
+
+    $('statsSortSelect')?.addEventListener('change', (e) => {
+      state.statsSort = e.target.value;
+      renderStatsTab();
+    });
+
+    $('resetPlanBtn')?.addEventListener('click', () => {
+      state.planByGw = {};
+      savePlanToStorage();
+      renderPlanner();
     });
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {

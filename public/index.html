@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#080d14" />
-  <meta name="description" content="FPL AI Coach — Mobile-first Fantasy Premier League tactical analytics, transfer suggestions, FDR matrix, and AI assistant." />
+  <meta name="description" content="FPL AI Coach — Mobile-first Fantasy Premier League tactical analytics, transfer planner, underlying xG/xGI stats, FDR matrix, and AI assistant." />
   <title>FPL AI Coach</title>
 
   <link rel="manifest" href="/manifest.json" />
@@ -98,7 +98,83 @@
         </div>
       </section>
 
-      <!-- 2. Smart Insights View -->
+      <!-- 2. Long-Term Transfer Planner View -->
+      <section id="view-planner" class="view-section" aria-labelledby="plannerHeading">
+        <div class="planner-toolbar">
+          <div class="section-header" style="margin-bottom:0;">
+            <h2 id="plannerHeading" class="section-title" data-i18n="plannerTitle">Long-Term Transfer Planner</h2>
+            <p class="section-sub" data-i18n="plannerSub">Plan moves across the next 6 Gameweeks with projected bank &amp; free transfers</p>
+          </div>
+          <button type="button" id="resetPlanBtn" class="mini-btn danger" data-i18n="resetPlan">Reset Plan</button>
+        </div>
+
+        <div id="plannerGwPills" class="pill-strip" aria-label="Select Planned Gameweek"></div>
+
+        <div class="planner-summary">
+          <div class="stat-card">
+            <div class="stat-label" data-i18n="freeTransfers">Free Transfers</div>
+            <div id="plannerFtVal" class="stat-value">1</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" data-i18n="projectedBank">Proj. Bank</div>
+            <div id="plannerBankVal" class="stat-value accent">£0.0m</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" data-i18n="projectedCap">Suggested (C)</div>
+            <div id="plannerCapVal" class="stat-value" style="font-size:12px;">—</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 class="bench-title" data-i18n="plannedMoves">Planned Moves</h3>
+          <div id="plannerMovesList"></div>
+        </div>
+
+        <div id="plannerSquadList"></div>
+      </section>
+
+      <!-- 3. Underlying Stats View (xG / xGI / xA / xGC) -->
+      <section id="view-stats" class="view-section" aria-labelledby="statsHeading">
+        <div class="card">
+          <div class="section-header">
+            <h2 id="statsHeading" class="section-title" data-i18n="topPlayersTitle">Top Players Leaderboard</h2>
+            <p class="section-sub" data-i18n="topPlayersSub">Live FPL expected stats across active players</p>
+          </div>
+
+          <div class="stats-controls">
+            <div id="statsPosPills" class="pill-strip" style="margin-bottom:0;padding-bottom:0;"></div>
+            <select id="statsSortSelect" class="sort-select" aria-label="Sort players by">
+              <option value="xgi">xGI</option>
+              <option value="xg">xG</option>
+              <option value="xa">xA</option>
+              <option value="form">Form</option>
+              <option value="price">Price</option>
+            </select>
+          </div>
+
+          <div class="fdr-scroll-wrap">
+            <table class="stats-table">
+              <thead id="playersStatsHead"></thead>
+              <tbody id="playersStatsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2 class="section-title" data-i18n="teamStatsTitle">Team Attack &amp; Defense (xG vs xGC)</h2>
+            <p class="section-sub" data-i18n="teamStatsSub">Scroll horizontally • Ranked by Attack xG</p>
+          </div>
+          <div class="fdr-scroll-wrap">
+            <table class="stats-table">
+              <thead id="teamStatsHead"></thead>
+              <tbody id="teamStatsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Smart Insights, Best Picks per GW & 5-GW FDR Matrix -->
       <section id="view-insights" class="view-section" aria-labelledby="insightsHeading">
         <div class="card">
           <div class="section-header">
@@ -110,28 +186,36 @@
 
         <div class="card">
           <div class="section-header">
+            <h2 class="section-title" data-i18n="bestPicksTitle">Best Picks per Gameweek</h2>
+            <p class="section-sub" data-i18n="bestPicksSub">Top active picks per position ranked by xGI, xGC, Form &amp; FDR</p>
+          </div>
+          <div id="bestPicksGwPills" class="pill-strip"></div>
+          <div id="bestPicksContainer"></div>
+        </div>
+
+        <div class="card">
+          <div class="section-header">
             <h2 class="section-title" data-i18n="transfersTitle">Transfer Suggestions</h2>
             <p class="section-sub" data-i18n="transfersSub">Flagged or low-form players with 3 affordable active replacements</p>
           </div>
           <div id="transferList"></div>
         </div>
+
+        <div class="card">
+          <div class="section-header">
+            <h2 id="fdrHeading" class="section-title" data-i18n="fdrMatrixTitle">5-Gameweek FDR Matrix</h2>
+            <p class="section-sub" data-i18n="fdrMatrixSub">Scroll horizontally • 1 (Easiest) to 5 (Hardest)</p>
+          </div>
+          <div class="fdr-scroll-wrap">
+            <table class="fdr-table">
+              <thead id="fdrTableHead"></thead>
+              <tbody id="fdrTableBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
-      <!-- 3. 5-GW FDR Matrix View -->
-      <section id="view-fdr" class="view-section" aria-labelledby="fdrHeading">
-        <div class="section-header">
-          <h2 id="fdrHeading" class="section-title" data-i18n="fdrMatrixTitle">5-Gameweek FDR Matrix</h2>
-          <p class="section-sub" data-i18n="fdrMatrixSub">Scroll horizontally • 1 (Easiest) to 5 (Hardest)</p>
-        </div>
-        <div class="fdr-scroll-wrap">
-          <table class="fdr-table">
-            <thead id="fdrTableHead"></thead>
-            <tbody id="fdrTableBody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 4. AI Coach View -->
+      <!-- 5. AI Coach View -->
       <section id="view-coach" class="view-section" aria-labelledby="coachHeading">
         <div class="section-header">
           <h2 id="coachHeading" class="section-title" data-i18n="coachTitle">FPL AI Coach</h2>
@@ -156,27 +240,43 @@
       </section>
     </main>
 
-    <!-- Bottom Navigation -->
+    <!-- Bottom Navigation (5 Tabs) -->
     <nav class="bottom-nav" aria-label="Primary Navigation">
       <div class="bottom-nav-inner">
         <button type="button" class="nav-btn active" data-tab="squad">
           <span class="nav-icon" aria-hidden="true">⚽</span>
-          <span data-i18n="tabSquad">My Squad</span>
+          <span data-i18n="tabSquad">Squad</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="planner">
+          <span class="nav-icon" aria-hidden="true">🗓️</span>
+          <span data-i18n="tabPlanner">Planner</span>
+        </button>
+        <button type="button" class="nav-btn" data-tab="stats">
+          <span class="nav-icon" aria-hidden="true">📈</span>
+          <span data-i18n="tabStats">Stats</span>
         </button>
         <button type="button" class="nav-btn" data-tab="insights">
           <span class="nav-icon" aria-hidden="true">⚡</span>
           <span data-i18n="tabInsights">Insights</span>
         </button>
-        <button type="button" class="nav-btn" data-tab="fdr">
-          <span class="nav-icon" aria-hidden="true">📊</span>
-          <span data-i18n="tabFdr">FDR Matrix</span>
-        </button>
         <button type="button" class="nav-btn" data-tab="coach">
           <span class="nav-icon" aria-hidden="true">🤖</span>
-          <span data-i18n="tabCoach">AI Coach</span>
+          <span data-i18n="tabCoach">Coach</span>
         </button>
       </div>
     </nav>
+  </div>
+
+  <!-- Replacement Picker Modal (for Planner) -->
+  <div id="plannerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plannerModalTitle">
+    <div class="modal-card">
+      <h2 id="plannerModalTitle" class="modal-title" data-i18n="pickReplacement">Pick Replacement</h2>
+      <div id="plannerModalSub" class="section-sub"></div>
+      <div id="plannerModalList" class="modal-scroll"></div>
+      <div class="modal-actions" style="margin-top:12px;">
+        <button type="button" id="closePlannerModalBtn" class="secondary-btn" data-i18n="close">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- Settings Modal -->
@@ -193,7 +293,7 @@
         style="width: 100%;"
       />
       <p class="field-hint" data-i18n="apiBaseHint">
-        Leave blank for same-origin web hosting. For Android APK, enter your deployed server URL (e.g. https://your-app.onrender.com).
+        Leave blank for same-origin web hosting or direct FPL API on Android. Enter your deployed server URL for custom Gemini AI.
       </p>
       <div class="modal-actions">
         <button type="button" id="resetSettingsBtn" class="secondary-btn" data-i18n="resetDefault">Reset</button>
