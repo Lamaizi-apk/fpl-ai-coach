@@ -91,7 +91,11 @@
     const banner = $('dataStatusBanner');
     if (banner) {
       const teamLabel = state.entry?.name ? `${state.entry.name} • ` : '';
-      banner.textContent = `${teamLabel}${state.isFallback ? t('offlineNotice') : t('liveNotice')}`;
+      if (!state.bootstrap || !state.bootstrap.elements?.length) {
+        banner.textContent = state.hasError ? t('offlineNotice') : t('loading');
+      } else {
+        banner.textContent = `${teamLabel}${state.isFallback || state.hasError ? t('offlineNotice') : t('liveNotice')}`;
+      }
     }
   }
 
@@ -366,9 +370,13 @@
       state.gwPoints = hist.points ?? 0;
       state.isFallback = Boolean(state.bootstrap?._fallback || entry?._fallback || picks?._fallback);
 
+      state.hasError = false;
       renderAll();
     } catch (err) {
       console.error('Failed loading team:', err);
+      state.hasError = true;
+      state.isFallback = true;
+      renderAll();
     } finally {
       if (btn) {
         btn.disabled = false;
