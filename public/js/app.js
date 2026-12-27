@@ -1019,6 +1019,21 @@
     }
   }
 
+  async function renderLiveTab() {
+    const gw = state.currentGw;
+    const container = $('view-live');
+    if (!container) return;
+    try {
+        const liveData = await window.FplApi.fetchLiveEvent(gw);
+        const elements = liveData.elements || [];
+        // Implementation for live table...
+        $('liveStatsHead').innerHTML = '<tr><th>Player</th><th>Pts</th><th>DefCon</th><th>BPS</th><th>Min</th></tr>';
+        $('liveStatsBody').innerHTML = elements.slice(0, 10).map(e => `<tr><td>${e.id}</td><td>${e.stats.total_points}</td><td>${e.stats.defensive_contribution || 0}</td><td>${e.stats.bps}</td><td>${e.stats.minutes}</td></tr>`).join('');
+    } catch(e) {
+        container.innerHTML = `<div class="card">Failed to load live data.</div>`;
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     registerServiceWorker();
     setupModals();
@@ -1051,7 +1066,10 @@
     });
 
     document.querySelectorAll('.nav-btn').forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      btn.addEventListener('click', () => {
+          switchTab(btn.dataset.tab);
+          if (btn.dataset.tab === 'live') renderLiveTab();
+      });
     });
 
     applyLanguage();

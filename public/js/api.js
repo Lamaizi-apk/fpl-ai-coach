@@ -733,6 +733,10 @@ window.FplApi = (() => {
     return list;
   }
 
+  async function fetchLiveEvent(gw) {
+    return fetchFplWithFallback(`/api/fpl/event/${gw}/live`, `/event/${gw}/live/`, () => ({}));
+  }
+
   return {
     getApiBaseUrl,
     setApiBaseUrl,
@@ -740,6 +744,7 @@ window.FplApi = (() => {
     fetchFixtures,
     fetchEntry,
     fetchPicks,
+    fetchLiveEvent,
     askAiCoach,
     getNextEvent,
     getCurrentEventId,
@@ -751,6 +756,7 @@ window.FplApi = (() => {
     getTopPlayersLeaderboard,
     getTeamUnderlyingStats,
     getBestPicksForGw,
-    buildStrictShortlistForAi
+    buildStrictShortlistForAi,
+    mapElementToPlayer
   };
 })();

@@ -238,6 +238,10 @@
           <span class="nav-icon" aria-hidden="true">⚡</span>
           <span data-i18n="tabInsights">Insights</span>
         </button>
+        <button type="button" class="nav-btn" data-tab="live">
+          <span class="nav-icon" aria-hidden="true">🟢</span>
+          <span data-i18n="tabLive">Live</span>
+        </button>
         <button type="button" class="nav-btn" data-tab="coach">
           <span class="nav-icon" aria-hidden="true">🤖</span>
           <span data-i18n="tabCoach">Coach</span>
@@ -245,6 +249,24 @@
       </div>
     </nav>
   </div>
+
+  <!-- Live View -->
+  <section id="view-live" class="view-section" aria-labelledby="liveHeading">
+    <div class="card">
+        <h2 id="liveHeading" class="section-title">Live Matchday</h2>
+        <div id="liveFixtures" class="pill-strip"></div>
+        <div id="liveControls" class="stats-controls">
+            <div id="livePosPills" class="pill-strip"></div>
+            <button id="refreshLiveBtn" class="mini-btn">Refresh</button>
+        </div>
+        <div class="fdr-scroll-wrap">
+            <table class="stats-table">
+                <thead id="liveStatsHead"></thead>
+                <tbody id="liveStatsBody"></tbody>
+            </table>
+        </div>
+    </div>
+  </section>
 
   <!-- Replacement Picker Modal (for Planner) -->
   <div id="plannerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plannerModalTitle">
