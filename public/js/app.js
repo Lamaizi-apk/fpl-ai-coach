@@ -208,77 +208,53 @@
       state.plannerGw
     );
 
-    const ftText = proj.hitPoints > 0 ? `${proj.freeTransfers} (-${proj.hitPoints} ${t('hitWarning')})` : `${proj.freeTransfers}`;
-    $('plannerFtVal').textContent = ftText;
-    $('plannerBankVal').textContent = `£${proj.bank.toFixed(1)}m`;
-    $('plannerCapVal').textContent = proj.suggestedCaptain
-      ? `${proj.suggestedCaptain.name} (${proj.suggestedCaptain.nextOpponent})`
-      : '—';
-
-    // Planned moves list for selected GW
-    const movesEl = $('plannerMovesList');
-    if (movesEl) {
-      if (!proj.movesForGw.length) {
-        movesEl.innerHTML = `<p style="font-size:12px;color:var(--text-secondary);margin:0;">${escapeHtml(t('noPlannedMoves'))}</p>`;
-      } else {
-        const elMap = new Map((state.bootstrap.elements || []).map((e) => [e.id, e]));
-        movesEl.innerHTML = proj.movesForGw
-          .map((m, idx) => {
-            const outP = elMap.get(m.outId);
-            const inP = elMap.get(m.inId);
-            return `
-              <div class="repl-item" style="margin-bottom:6px;">
-                <div>
-                  <span style="color:#fca5a5;">${escapeHtml(outP?.web_name || m.outId)}</span>
-                  →
-                  <span style="color:var(--accent-emerald);font-weight:700;">${escapeHtml(inP?.web_name || m.inId)}</span>
-                </div>
-                <button type="button" class="mini-btn danger undo-move-btn" data-idx="${idx}">${escapeHtml(t('removeMove'))}</button>
-              </div>
-            `;
-          })
-          .join('');
-
-        movesEl.querySelectorAll('.undo-move-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.dataset.idx);
-            const arr = state.planByGw[state.plannerGw] || [];
-            arr.splice(idx, 1);
-            if (!arr.length) delete state.planByGw[state.plannerGw];
-            savePlanToStorage();
-            renderPlanner();
-          });
-        });
-      }
+    // Summary Bar
+    const summaryBarEl = $('plannerSummaryBar');
+    if (summaryBarEl) {
+      summaryBarEl.innerHTML = `
+        <div class="planner-summary">
+          <button type="button" class="mini-btn" id="prevGwBtn">&lt;</button>
+          <span>${t('gwPrefix')} ${state.plannerGw}</span>
+          <button type="button" class="mini-btn" id="nextGwBtn">&gt;</button>
+          <div>${t('freeTransfers')}: ${proj.freeTransfers} | ${t('hitWarning')}: ${proj.hitPoints}</div>
+          <div>${t('projectedBank')}: £${proj.bank.toFixed(1)}m | xPts: ${proj.projectedSquad.reduce((sum, p) => sum + p.epNext, 0).toFixed(1)}</div>
+        </div>
+      `;
+      $('prevGwBtn').addEventListener('click', () => { if (state.plannerGw > startGw) { state.plannerGw--; renderPlanner(); } });
+      $('nextGwBtn').addEventListener('click', () => { if (state.plannerGw < startGw + 5) { state.plannerGw++; renderPlanner(); } });
     }
 
-    // Projected Squad list with Transfer Out buttons
-    const listEl = $('plannerSquadList');
-    if (listEl) {
-      listEl.innerHTML = proj.projectedSquad
-        .map(
-          (p) => `
-          <div class="planner-row">
-            <div class="planner-row-main">
-              <div class="planner-row-name">${escapeHtml(p.name)} <span style="color:var(--text-secondary);font-size:11px;">(${escapeHtml(p.team)} · ${escapeHtml(p.position)})</span></div>
-              <div class="planner-row-sub">£${p.price.toFixed(1)}m · ${escapeHtml(t('formLabel'))} ${p.form} · xGI ${p.xgi}</div>
-            </div>
-            <div class="planner-row-actions">
-              <span class="fdr-pill fdr-${Math.min(5, Math.max(0, p.nextFdr || 3))}">${escapeHtml(p.nextOpponent)}</span>
-              <button type="button" class="mini-btn planner-out-btn" data-id="${p.id}">${escapeHtml(t('transferOut'))}</button>
-            </div>
-          </div>`
-        )
-        .join('');
+    // Pitch Layout
+    const pitchEl = $('plannerPitch');
+    if (pitchEl) {
+      const starters = proj.projectedSquad.filter((p) => p.positionIndex <= 11);
+      const bench = proj.projectedSquad.filter((p) => p.positionIndex > 11);
 
-      listEl.querySelectorAll('.planner-out-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const outId = Number(btn.dataset.id);
-          const outPlayer = proj.projectedSquad.find((x) => x.id === outId);
-          if (outPlayer) openReplacementModal(outPlayer, proj);
-        });
+      const rows = [1, 2, 3, 4].map((posType) => {
+        const players = starters.filter((p) => p.elementType === posType);
+        return `<div class="pitch-row">${players.map(p => `
+          <div class="player-node" data-id="${p.id}">
+             <div class="player-name">${escapeHtml(p.name)}</div>
+             <div class="planner-actions">
+                <button class="mini-btn" onclick="openActionModal(${p.id})">⚙️</button>
+             </div>
+          </div>
+        `).join('')}</div>`;
       });
+      pitchEl.innerHTML = rows.join('') + `<div class="bench-row">${bench.map(p => `<div class="player-node">${p.name}</div>`).join('')}</div>`;
     }
+
+    // Chips
+    const chipsEl = $('plannerChips');
+    if (chipsEl) {
+      chipsEl.innerHTML = `
+        <button class="chip-btn">Wildcard</button>
+        <button class="chip-btn">Free Hit</button>
+        <button class="chip-btn">Bench Boost</button>
+        <button class="chip-btn">Triple Captain</button>
+      `;
+    }
+
   }
 
   function openReplacementModal(outPlayer, proj) {
@@ -369,11 +345,11 @@
       pHead.innerHTML = `
         <tr>
           <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
-          <th>xGI</th>
-          <th>xG</th>
-          <th>xA</th>
+          <th>${state.statsPos === 'GKP' ? 'Saves' : 'xGI'}</th>
+          <th>${state.statsPos === 'GKP' ? 'CS' : 'xG'}</th>
+          <th>${state.statsPos === 'GKP' ? 'xGC' : 'xA'}</th>
+          <th>DefCon</th>
           <th>${escapeHtml(t('formLabel'))}</th>
-          <th>${escapeHtml(t('priceLabel'))}</th>
         </tr>
       `;
       pBody.innerHTML = players
@@ -381,11 +357,11 @@
           (p) => `
           <tr>
             <td class="fdr-sticky">${escapeHtml(p.name)} <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.team)}</span></td>
-            <td class="num-cell" style="color:var(--accent-emerald);">${p.xgi.toFixed(2)}</td>
-            <td class="num-cell">${p.xg.toFixed(2)}</td>
-            <td class="num-cell">${p.xa.toFixed(2)}</td>
+            <td class="num-cell" style="color:var(--accent-emerald);">${state.statsPos === 'GKP' ? p.saves : p.xgi.toFixed(2)}</td>
+            <td class="num-cell">${state.statsPos === 'GKP' ? p.cleanSheets : p.xg.toFixed(2)}</td>
+            <td class="num-cell">${state.statsPos === 'GKP' ? p.xgc.toFixed(2) : p.xa.toFixed(2)}</td>
+            <td class="num-cell">${p.defCon.toFixed(1)}</td>
             <td class="num-cell">${p.form.toFixed(1)}</td>
-            <td class="num-cell">£${p.price.toFixed(1)}m</td>
           </tr>`
         )
         .join('');

@@ -474,6 +474,9 @@ window.FplApi = (() => {
       xa: parseFloat(el.expected_assists || 0),
       xgi: parseFloat(el.expected_goal_involvements || 0),
       xgc: parseFloat(el.expected_goals_conceded || 0),
+      saves: el.saves || 0,
+      cleanSheets: el.clean_sheets || 0,
+      defCon: parseFloat(el.creativity || 0) + parseFloat(el.influence || 0), // Fallback calculation
       status: el.status || 'a',
       news: el.news || '',
       chance: el.chance_of_playing_next_round,
