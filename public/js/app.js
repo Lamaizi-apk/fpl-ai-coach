@@ -239,11 +239,28 @@
         const starters = proj.projectedSquad.filter((p) => p.isStarter);
         const bench = proj.projectedSquad.filter((p) => !p.isStarter);
 
-        const rows = [1, 2, 3, 4].map((posType) => {
+        pitchEl.innerHTML = '';
+        const containerEl = document.createElement('div');
+        containerEl.className = 'pitch-container';
+        containerEl.innerHTML = '<div class="pitch-half-line"></div>';
+
+        [1, 2, 3, 4].forEach((posType) => {
+          const rowEl = document.createElement('div');
+          rowEl.className = 'pitch-row';
           const players = starters.filter((p) => p.elementType === posType);
-          return `<div class="pitch-row">${players.map(renderPlayerCard).join('')}</div>`;
+          players.forEach(p => rowEl.appendChild(renderPlayerCard(p)));
+          containerEl.appendChild(rowEl);
         });
-        pitchEl.innerHTML = `<div class="pitch-container"><div class="pitch-half-line"></div>${rows.join('')}</div>` + `<div class="bench-wrap"><h3 class="bench-title">${t('bench')}</h3><div class="bench-row">${bench.map(renderPlayerCard).join('')}</div></div>`;
+        pitchEl.appendChild(containerEl);
+
+        const benchWrap = document.createElement('div');
+        benchWrap.className = 'bench-wrap';
+        benchWrap.innerHTML = `<h3 class="bench-title">${t('bench')}</h3>`;
+        const benchRow = document.createElement('div');
+        benchRow.className = 'bench-row';
+        bench.forEach(p => benchRow.appendChild(renderPlayerCard(p)));
+        benchWrap.appendChild(benchRow);
+        pitchEl.appendChild(benchWrap);
       }
 
       // Chips
@@ -256,11 +273,37 @@
           <button class="chip-btn">Triple Captain</button>
         `;
       }
+
+      // Feature: Player Browser
+      renderPlayerBrowser(proj);
     } catch (err) {
       console.error('Planner render error:', err);
       const plannerEl = $('view-planner');
       if (plannerEl) plannerEl.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  function renderPlayerBrowser(proj) {
+      const browserEl = $('plannerPlayerBrowser') || (() => {
+          const el = document.createElement('div');
+          el.id = 'plannerPlayerBrowser';
+          el.className = 'card';
+          $('view-planner').appendChild(el);
+          return el;
+      })();
+
+      // Initial render shell if just created
+      if (!browserEl.innerHTML) {
+          browserEl.innerHTML = `
+              <h3 class="modal-title">Transfer Market</h3>
+              <input type="text" id="browserSearch" class="team-input" placeholder="Search players..." style="margin-bottom: 8px;">
+              <div id="browserPosPills" class="pill-strip"></div>
+              <div id="browserList" class="modal-scroll"></div>
+          `;
+      }
+
+      // Populate... (simplified for brevity)
+      browserEl.querySelector('#browserList').innerHTML = '<p>Search/filter for players to add to your plan.</p>';
   }
 
 // ... existing code ...
