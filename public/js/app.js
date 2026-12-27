@@ -370,13 +370,13 @@
         const isGkp = state.statsPos === 'GKP';
         pHead.innerHTML = `
           <tr>
-            <th class="fdr-sticky" onclick="sortStatsByHeader('name')">${escapeHtml(t('playerCol'))}</th>
-            <th onclick="sortStatsByHeader('${isGkp ? 'saves' : 'xgi'}')">${isGkp ? 'Saves' : 'xGI'}</th>
-            <th onclick="sortStatsByHeader('${isGkp ? 'cleanSheets' : 'xg'}')">${isGkp ? 'CS' : 'xG'}</th>
-            <th onclick="sortStatsByHeader('${isGkp ? 'xgc' : 'xa'}')">${isGkp ? 'xGC' : 'xA'}</th>
-            <th onclick="sortStatsByHeader('defCon')">DefCon</th>
-            <th onclick="sortStatsByHeader('form')">${escapeHtml(t('formLabel'))}</th>
-            <th onclick="sortStatsByHeader('price')">${escapeHtml(t('priceLabel'))}</th>
+            <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
+            <th>${isGkp ? 'Saves' : 'xGI'}</th>
+            <th>${isGkp ? 'CS' : 'xG'}</th>
+            <th>${isGkp ? 'xGC' : 'xA'}</th>
+            <th>DefCon</th>
+            <th>${escapeHtml(t('formLabel'))}</th>
+            <th>${escapeHtml(t('priceLabel'))}</th>
           </tr>
         `;
         pBody.innerHTML = players
@@ -858,13 +858,9 @@
     }
   }
 
-  window.sortStatsByHeader = (key) => {
-    if (state.statsSort === key) state.statsSortDir = state.statsSortDir === 'asc' ? 'desc' : 'asc';
-    else { state.statsSort = key; state.statsSortDir = 'desc'; }
-    renderStatsTab();
-  };
-
-  // ... rest of existing code ...
+  document.addEventListener('DOMContentLoaded', () => {
+    registerServiceWorker();
+    setupModals();
 
     $('langToggleBtn')?.addEventListener('click', () => {
       state.lang = state.lang === 'en' ? 'ar' : 'en';
