@@ -145,15 +145,18 @@
         : '';
     const injHtml = flagged ? `<span class="badge-inj">!</span>` : '';
 
-    return `
-      <div class="player-node ${flagged ? 'flagged' : ''}" title="${escapeHtml(p.fullName || p.name)}">
+    const el = document.createElement('div');
+    el.className = `player-node ${flagged ? 'flagged' : ''}`;
+    el.title = p.fullName || p.name;
+    el.innerHTML = `
         <div class="player-badges">${capHtml}${injHtml}</div>
         <div class="player-team-pos">${escapeHtml(p.team)} · ${escapeHtml(p.position)}</div>
         <div class="player-name">${escapeHtml(p.name)}</div>
         <div class="player-meta">£${p.price.toFixed(1)}m · ${p.form}</div>
         <div class="player-fdr ${fdrClass}">${escapeHtml(p.nextOpponent)}</div>
-      </div>
     `;
+    el.addEventListener('click', () => openPlayerActionModal(p));
+    return el;
   }
 
   function renderSquad() {
@@ -164,13 +167,17 @@
     const starters = state.squad.filter((p) => p.isStarter);
     const bench = state.squad.filter((p) => !p.isStarter);
 
-    const rows = [1, 2, 3, 4].map((posType) => {
+    pitchEl.innerHTML = '';
+    [1, 2, 3, 4].forEach((posType) => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'pitch-row';
       const players = starters.filter((p) => p.elementType === posType);
-      return `<div class="pitch-row">${players.map(renderPlayerCard).join('')}</div>`;
+      players.forEach(p => rowEl.appendChild(renderPlayerCard(p)));
+      pitchEl.appendChild(rowEl);
     });
 
-    pitchEl.innerHTML = rows.join('');
-    benchEl.innerHTML = bench.map(renderPlayerCard).join('');
+    benchEl.innerHTML = '';
+    bench.forEach(p => benchEl.appendChild(renderPlayerCard(p)));
   }
 
   // Long-Term Transfer Planner (GW+1 .. GW+6)
@@ -790,6 +797,7 @@
   }
 
   function setupModals() {
+    // ... existing modal setup ...
     const settingsModal = $('settingsModal');
     const urlInput = $('apiBaseUrlInput');
 
@@ -815,6 +823,68 @@
     plannerModal?.addEventListener('click', (e) => {
       if (e.target === plannerModal) plannerModal.classList.remove('open');
     });
+
+    // Create player action modal if not exists
+    if (!$('playerActionModal')) {
+        const modal = document.createElement('div');
+        modal.id = 'playerActionModal';
+        modal.className = 'modal-backdrop';
+        modal.innerHTML = `
+            <div class="modal-card">
+                <h3 class="modal-title" id="playerActionModalTitle">Player Actions</h3>
+                <div class="modal-actions">
+                    <button type="button" class="secondary-btn" id="transferOutBtn">Transfer Out</button>
+                    <button type="button" class="secondary-btn" id="swapBtn">Swap</button>
+                    <button type="button" class="secondary-btn" id="captainBtn">Set Captain</button>
+                    <button type="button" class="secondary-btn" id="closePlayerActionModalBtn">Close</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        $('closePlayerActionModalBtn').addEventListener('click', () => modal.classList.remove('open'));
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) modal.classList.remove('open');
+        });
+    }
+  }
+
+  function openPlayerActionModal(p) {
+    const modal = $('playerActionModal');
+    if (!modal) return;
+    $('playerActionModalTitle').textContent = p.name;
+
+    const startGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
+    const proj = window.FplApi.computeProjectedPlannerState(
+        state.squad,
+        state.bank,
+        state.planByGw,
+        state.bootstrap,
+        state.fixtures,
+        startGw,
+        state.plannerGw || startGw
+      );
+
+    // Set up button actions
+    $('transferOutBtn').onclick = () => {
+        modal.classList.remove('open');
+        openReplacementModal(p, proj);
+    };
+
+    $('swapBtn').onclick = () => {
+        // Find swap candidates (other players)
+        alert('Swap functionality not yet fully implemented.');
+        modal.classList.remove('open');
+    };
+
+    $('captainBtn').onclick = () => {
+        // Captain toggle logic
+        p.isCaptain = !p.isCaptain;
+        if(p.isCaptain) p.isViceCaptain = false;
+        renderAll();
+        modal.classList.remove('open');
+    };
+
+    modal.classList.add('open');
   }
 
   async function initData() {
