@@ -176,23 +176,86 @@
   // Long-Term Transfer Planner (GW+1 .. GW+6)
 // ... existing code ...
   function renderPlanner() {
-    if (!state.bootstrap || !state.squad.length) return;
-    const startGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
-    // ...
-    // Pitch Layout (Reusing Squad Pitch Design)
-    const pitchEl = $('plannerPitch');
-    if (pitchEl) {
-      const starters = proj.projectedSquad.filter((p) => p.isStarter);
-      const bench = proj.projectedSquad.filter((p) => !p.isStarter);
+    try {
+      if (!state.bootstrap || !state.squad.length) return;
+      const startGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
+      const gws = Array.from({ length: 6 }, (_, i) => startGw + i);
+      if (!state.plannerGw || !gws.includes(state.plannerGw)) {
+        state.plannerGw = gws[0];
+      }
 
-      const rows = [1, 2, 3, 4].map((posType) => {
-        const players = starters.filter((p) => p.elementType === posType);
-        return `<div class="pitch-row">${players.map(renderPlayerCard).join('')}</div>`;
-      });
-      pitchEl.innerHTML = `<div class="pitch-container">${rows.join('')}</div>` + `<div class="bench-wrap"><h3 class="bench-title">${t('bench')}</h3><div class="bench-row">${bench.map(renderPlayerCard).join('')}</div></div>`;
+      const pillsEl = $('plannerGwPills');
+      if (pillsEl) {
+        pillsEl.innerHTML = gws
+          .map(
+            (gw) =>
+              `<button type="button" class="pill-btn ${gw === state.plannerGw ? 'active' : ''}" data-gw="${gw}">${escapeHtml(t('gwPrefix'))} ${gw}</button>`
+          )
+          .join('');
+        pillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.plannerGw = Number(btn.dataset.gw);
+            renderPlanner();
+          });
+        });
+      }
+
+      const proj = window.FplApi.computeProjectedPlannerState(
+        state.squad,
+        state.bank,
+        state.planByGw,
+        state.bootstrap,
+        state.fixtures,
+        startGw,
+        state.plannerGw
+      );
+
+      // Summary Bar
+      const summaryBarEl = $('plannerSummaryBar');
+      if (summaryBarEl) {
+        summaryBarEl.innerHTML = `
+          <div class="planner-summary">
+            <button type="button" class="mini-btn" id="prevGwBtn">&lt;</button>
+            <span>${t('gwPrefix')} ${state.plannerGw}</span>
+            <button type="button" class="mini-btn" id="nextGwBtn">&gt;</button>
+            <div>${t('freeTransfers')}: ${proj.freeTransfers} | ${t('hitWarning')}: ${proj.hitPoints}</div>
+            <div>${t('projectedBank')}: £${Number(proj.bank || 0).toFixed(1)}m | xPts: ${proj.projectedSquad.reduce((sum, p) => sum + Number(p.epNext || 0), 0).toFixed(1)}</div>
+          </div>
+        `;
+        $('prevGwBtn').addEventListener('click', () => { if (state.plannerGw > startGw) { state.plannerGw--; renderPlanner(); } });
+        $('nextGwBtn').addEventListener('click', () => { if (state.plannerGw < startGw + 5) { state.plannerGw++; renderPlanner(); } });
+      }
+
+      // Pitch Layout
+      const pitchEl = $('plannerPitch');
+      if (pitchEl) {
+        const starters = proj.projectedSquad.filter((p) => p.isStarter);
+        const bench = proj.projectedSquad.filter((p) => !p.isStarter);
+
+        const rows = [1, 2, 3, 4].map((posType) => {
+          const players = starters.filter((p) => p.elementType === posType);
+          return `<div class="pitch-row">${players.map(renderPlayerCard).join('')}</div>`;
+        });
+        pitchEl.innerHTML = `<div class="pitch-container"><div class="pitch-half-line"></div>${rows.join('')}</div>` + `<div class="bench-wrap"><h3 class="bench-title">${t('bench')}</h3><div class="bench-row">${bench.map(renderPlayerCard).join('')}</div></div>`;
+      }
+
+      // Chips
+      const chipsEl = $('plannerChips');
+      if (chipsEl) {
+        chipsEl.innerHTML = `
+          <button class="chip-btn">Wildcard</button>
+          <button class="chip-btn">Free Hit</button>
+          <button class="chip-btn">Bench Boost</button>
+          <button class="chip-btn">Triple Captain</button>
+        `;
+      }
+    } catch (err) {
+      console.error('Planner render error:', err);
+      const plannerEl = $('view-planner');
+      if (plannerEl) plannerEl.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
-    // ... rest of planner ...
   }
+
 // ... existing code ...
 
 
@@ -242,99 +305,127 @@
 
   // Underlying Stats Tab (xG / xGI / xA / xGC)
   function renderStatsTab() {
-    if (!state.bootstrap) return;
-    const nextGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
+    try {
+      if (!state.bootstrap) return;
+      const nextGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
 
-    const posList = [
-      { key: 'ALL', label: t('posAll') },
-      { key: 'GKP', label: t('posGkp') },
-      { key: 'DEF', label: t('posDef') },
-      { key: 'MID', label: t('posMid') },
-      { key: 'FWD', label: t('posFwd') }
-    ];
+      const posList = [
+        { key: 'ALL', label: t('posAll') },
+        { key: 'GKP', label: t('posGkp') },
+        { key: 'DEF', label: t('posDef') },
+        { key: 'MID', label: t('posMid') },
+        { key: 'FWD', label: t('posFwd') }
+      ];
 
-    const posPillsEl = $('statsPosPills');
-    if (posPillsEl) {
-      posPillsEl.innerHTML = posList
-        .map(
-          (p) =>
-            `<button type="button" class="pill-btn ${state.statsPos === p.key ? 'active' : ''}" data-pos="${p.key}">${escapeHtml(p.label)}</button>`
-        )
-        .join('');
-      posPillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.statsPos = btn.dataset.pos;
-          renderStatsTab();
+      const posPillsEl = $('statsPosPills');
+      if (posPillsEl) {
+        posPillsEl.innerHTML = posList
+          .map(
+            (p) =>
+              `<button type="button" class="pill-btn ${state.statsPos === p.key ? 'active' : ''}" data-pos="${p.key}">${escapeHtml(p.label)}</button>`
+          )
+          .join('');
+        posPillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.statsPos = btn.dataset.pos;
+            // When switching to GKP, default to 'saves' sort
+            if (state.statsPos === 'GKP') state.statsSort = 'saves';
+            renderStatsTab();
+          });
         });
-      });
-    }
+      }
 
-    const players = window.FplApi.getTopPlayersLeaderboard(
-      state.bootstrap,
-      state.fixtures,
-      nextGw,
-      state.statsPos,
-      state.statsSort,
-      20
-    );
+      const players = window.FplApi.getTopPlayersLeaderboard(
+        state.bootstrap,
+        state.fixtures,
+        nextGw,
+        state.statsPos,
+        state.statsSort,
+        20
+      );
 
-    // Stats Table
-    const pHead = $('playersStatsHead');
-    const pBody = $('playersStatsBody');
-    if (pHead && pBody) {
-      const isGkp = state.statsPos === 'GKP';
-      pHead.innerHTML = `
-        <tr>
-          <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
-          <th>${isGkp ? 'Saves' : 'xGI'}</th>
-          <th>${isGkp ? 'CS' : 'xG'}</th>
-          <th>${isGkp ? 'xGC' : 'xA'}</th>
-          <th>DefCon</th>
-          <th>${escapeHtml(t('formLabel'))}</th>
-          <th>${escapeHtml(t('priceLabel'))}</th>
-        </tr>
-      `;
-      pBody.innerHTML = players
-        .map(
-          (p) => `
+      // Update Sort Options
+      const sortSelect = $('statsSortSelect');
+      if (sortSelect) {
+        const isGkp = state.statsPos === 'GKP';
+        const options = isGkp
+          ? `<option value="saves" ${state.statsSort === 'saves' ? 'selected' : ''}>Saves</option>
+             <option value="cleanSheets" ${state.statsSort === 'cleanSheets' ? 'selected' : ''}>CS</option>
+             <option value="xgc" ${state.statsSort === 'xgc' ? 'selected' : ''}>xGC</option>
+             <option value="price" ${state.statsSort === 'price' ? 'selected' : ''}>Price</option>
+             <option value="form" ${state.statsSort === 'form' ? 'selected' : ''}>Form</option>`
+          : `<option value="xgi" ${state.statsSort === 'xgi' ? 'selected' : ''}>xGI</option>
+             <option value="xg" ${state.statsSort === 'xg' ? 'selected' : ''}>xG</option>
+             <option value="xa" ${state.statsSort === 'xa' ? 'selected' : ''}>xA</option>
+             <option value="defCon" ${state.statsSort === 'defCon' ? 'selected' : ''}>DefCon</option>
+             <option value="form" ${state.statsSort === 'form' ? 'selected' : ''}>Form</option>
+             <option value="price" ${state.statsSort === 'price' ? 'selected' : ''}>Price</option>`;
+        sortSelect.innerHTML = options;
+      }
+
+      // Stats Table
+      const pHead = $('playersStatsHead');
+      const pBody = $('playersStatsBody');
+      if (pHead && pBody) {
+        const isGkp = state.statsPos === 'GKP';
+        pHead.innerHTML = `
           <tr>
-            <td class="fdr-sticky">${escapeHtml(p.name)} <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.team)}</span></td>
-            <td class="num-cell" style="color:var(--accent-emerald);">${isGkp ? p.saves : p.xgi.toFixed(2)}</td>
-            <td class="num-cell">${isGkp ? p.cleanSheets : p.xg.toFixed(2)}</td>
-            <td class="num-cell">${isGkp ? p.xgc.toFixed(2) : p.xa.toFixed(2)}</td>
-            <td class="num-cell">${p.defCon.toFixed(1)}</td>
-            <td class="num-cell">${p.form.toFixed(1)}</td>
-            <td class="num-cell">£${p.price.toFixed(1)}m</td>
-          </tr>`
-        )
-        .join('');
-    }
+            <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
+            <th>${isGkp ? 'Saves' : 'xGI'}</th>
+            <th>${isGkp ? 'CS' : 'xG'}</th>
+            <th>${isGkp ? 'xGC' : 'xA'}</th>
+            <th>DefCon</th>
+            <th>${escapeHtml(t('formLabel'))}</th>
+            <th>${escapeHtml(t('priceLabel'))}</th>
+          </tr>
+        `;
+        pBody.innerHTML = players
+          .map(
+            (p) => `
+            <tr>
+              <td class="fdr-sticky">${escapeHtml(p.name)} <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.team)}</span></td>
+              <td class="num-cell" style="color:var(--accent-emerald);">${isGkp ? Number(p.saves || 0) : Number(p.xgi || 0).toFixed(2)}</td>
+              <td class="num-cell">${isGkp ? Number(p.cleanSheets || 0) : Number(p.xg || 0).toFixed(2)}</td>
+              <td class="num-cell">${isGkp ? Number(p.xgc || 0).toFixed(2) : Number(p.xa || 0).toFixed(2)}</td>
+              <td class="num-cell">${Number(p.defCon || 0).toFixed(1)}</td>
+              <td class="num-cell">${Number(p.form || 0).toFixed(1)}</td>
+              <td class="num-cell">£${Number(p.price || 0).toFixed(1)}m</td>
+            </tr>`
+          )
+          .join('');
+      }
 
-    const teamStats = window.FplApi.getTeamUnderlyingStats(state.bootstrap);
-    const tHead = $('teamStatsHead');
-    const tBody = $('teamStatsBody');
-    if (tHead && tBody) {
-      tHead.innerHTML = `
-        <tr>
-          <th class="fdr-sticky">${escapeHtml(t('teamCol'))}</th>
-          <th>${escapeHtml(t('attackXg'))}</th>
-          <th>${escapeHtml(t('defenseXgc'))}</th>
-          <th>${escapeHtml(t('netXg'))}</th>
-        </tr>
-      `;
-      tBody.innerHTML = teamStats
-        .map(
-          (tm) => `
+      const teamStats = window.FplApi.getTeamUnderlyingStats(state.bootstrap);
+      const tHead = $('teamStatsHead');
+      const tBody = $('teamStatsBody');
+      if (tHead && tBody) {
+        tHead.innerHTML = `
           <tr>
-            <td class="fdr-sticky">${escapeHtml(tm.shortName)}</td>
-            <td class="num-cell" style="color:var(--accent-emerald);">${tm.attackXg.toFixed(2)}</td>
-            <td class="num-cell" style="color:#fca5a5;">${tm.defenseXgc.toFixed(2)}</td>
-            <td class="num-cell">${tm.netXg > 0 ? '+' : ''}${tm.netXg.toFixed(2)}</td>
-          </tr>`
-        )
-        .join('');
+            <th class="fdr-sticky">${escapeHtml(t('teamCol'))}</th>
+            <th>${escapeHtml(t('attackXg'))}</th>
+            <th>${escapeHtml(t('defenseXgc'))}</th>
+            <th>${escapeHtml(t('netXg'))}</th>
+          </tr>
+        `;
+        tBody.innerHTML = teamStats
+          .map(
+            (tm) => `
+            <tr>
+              <td class="fdr-sticky">${escapeHtml(tm.shortName)}</td>
+              <td class="num-cell" style="color:var(--accent-emerald);">${Number(tm.attackXg || 0).toFixed(2)}</td>
+              <td class="num-cell" style="color:#fca5a5;">${Number(tm.defenseXgc || 0).toFixed(2)}</td>
+              <td class="num-cell">${Number(tm.netXg || 0) > 0 ? '+' : ''}${Number(tm.netXg || 0).toFixed(2)}</td>
+            </tr>`
+          )
+          .join('');
+      }
+    } catch (err) {
+      console.error('Stats render error:', err);
+      const statsEl = $('view-stats');
+      if (statsEl) statsEl.innerHTML = `<div class="card">Error: ${escapeHtml(err.message)}</div>`;
     }
   }
+
 
   // Best Picks per Gameweek (GW+1..GW+5)
   function renderBestPicks() {
