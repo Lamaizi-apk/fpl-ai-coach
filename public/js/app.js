@@ -288,6 +288,16 @@
     }
   }
 
+  window.sortStatsByHeader = function(key) {
+    if (state.statsSort === key) {
+        state.statsSortDir = state.statsSortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+        state.statsSort = key;
+        state.statsSortDir = 'desc';
+    }
+    renderStatsTab();
+  };
+
   function renderPlayerBrowser(proj) {
       const browserEl = $('plannerPlayerBrowser') || (() => {
           const el = document.createElement('div');
@@ -330,7 +340,7 @@
       const searchTerm = $('browserSearch').value.toLowerCase();
       const pos = $('browserPosPills').querySelector('.pill-btn.active').dataset.pos;
       const elements = state.bootstrap?.elements || [];
-      const teamMap = new Map((state.bootstrap?.teams || []).map((t) => [t.id, t]));
+      const teams = state.bootstrap?.teams || [];
 
       const filtered = elements.filter(e => {
           const nameMatch = e.web_name.toLowerCase().includes(searchTerm) ||
@@ -341,7 +351,14 @@
       });
 
       const matches = filtered
-          .map(e => window.FplApi.mapElementToPlayer(e, teamMap, state.fixtures, state.plannerGw))
+          .map(e => ({
+            id: e.id,
+            name: e.web_name,
+            team: (teams.find(t => t.id === e.team) || {}).short_name || '',
+            position: ['','GKP','DEF','MID','FWD'][e.element_type],
+            price: e.now_cost / 10,
+            form: Number(e.form || 0)
+          }))
           .sort((a, b) => b.form - a.form)
           .slice(0, 25);
 
@@ -443,52 +460,34 @@
         20
       );
 
-      // Update Sort Options
-      const sortSelect = $('statsSortSelect');
-      if (sortSelect) {
-        const isGkp = state.statsPos === 'GKP';
-        const options = isGkp
-          ? `<option value="saves" ${state.statsSort === 'saves' ? 'selected' : ''}>Saves</option>
-             <option value="cleanSheets" ${state.statsSort === 'cleanSheets' ? 'selected' : ''}>CS</option>
-             <option value="xgc" ${state.statsSort === 'xgc' ? 'selected' : ''}>xGC</option>
-             <option value="price" ${state.statsSort === 'price' ? 'selected' : ''}>Price</option>
-             <option value="form" ${state.statsSort === 'form' ? 'selected' : ''}>Form</option>`
-          : `<option value="xgi" ${state.statsSort === 'xgi' ? 'selected' : ''}>xGI</option>
-             <option value="xg" ${state.statsSort === 'xg' ? 'selected' : ''}>xG</option>
-             <option value="xa" ${state.statsSort === 'xa' ? 'selected' : ''}>xA</option>
-             <option value="defCon" ${state.statsSort === 'defCon' ? 'selected' : ''}>DefCon</option>
-             <option value="form" ${state.statsSort === 'form' ? 'selected' : ''}>Form</option>
-             <option value="price" ${state.statsSort === 'price' ? 'selected' : ''}>Price</option>`;
-        sortSelect.innerHTML = options;
-      }
+      // Apply sorting
+      players.sort((a, b) => {
+          const valA = a[state.statsSort] ?? 0;
+          const valB = b[state.statsSort] ?? 0;
+          return state.statsSortDir === 'desc' ? valB - valA : valA - valB;
+      });
 
       // Stats Table
       const pHead = $('playersStatsHead');
       const pBody = $('playersStatsBody');
       if (pHead && pBody) {
         const isGkp = state.statsPos === 'GKP';
+        const cols = isGkp
+            ? [{key: 'name', label: t('playerCol')}, {key: 'saves', label: 'Saves'}, {key: 'cleanSheets', label: 'CS'}, {key: 'xgc', label: 'xGC'}, {key: 'price', label: 'Price'}, {key: 'form', label: t('formLabel')}]
+            : [{key: 'name', label: t('playerCol')}, {key: 'xgi', label: 'xGI'}, {key: 'xg', label: 'xG'}, {key: 'xa', label: 'xA'}, {key: 'defCon', label: 'DefCon'}, {key: 'price', label: 'Price'}, {key: 'form', label: t('formLabel')}];
+
         pHead.innerHTML = `
           <tr>
-            <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
-            <th>${isGkp ? 'Saves' : 'xGI'}</th>
-            <th>${isGkp ? 'CS' : 'xG'}</th>
-            <th>${isGkp ? 'xGC' : 'xA'}</th>
-            <th>DefCon</th>
-            <th>${escapeHtml(t('formLabel'))}</th>
-            <th>${escapeHtml(t('priceLabel'))}</th>
+            ${cols.map(c => `<th class="${c.key === 'name' ? 'fdr-sticky' : 'sort-header'}" onclick="window.sortStatsByHeader('${c.key}')">${escapeHtml(c.label)} ${state.statsSort === c.key ? (state.statsSortDir === 'desc' ? '▼' : '▲') : ''}</th>`).join('')}
           </tr>
         `;
+
         pBody.innerHTML = players
           .map(
             (p) => `
             <tr>
               <td class="fdr-sticky">${escapeHtml(p.name)} <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.team)}</span></td>
-              <td class="num-cell" style="color:var(--accent-emerald);">${isGkp ? Number(p.saves || 0) : Number(p.xgi || 0).toFixed(2)}</td>
-              <td class="num-cell">${isGkp ? Number(p.cleanSheets || 0) : Number(p.xg || 0).toFixed(2)}</td>
-              <td class="num-cell">${isGkp ? Number(p.xgc || 0).toFixed(2) : Number(p.xa || 0).toFixed(2)}</td>
-              <td class="num-cell">${Number(p.defCon || 0).toFixed(1)}</td>
-              <td class="num-cell">${Number(p.form || 0).toFixed(1)}</td>
-              <td class="num-cell">£${Number(p.price || 0).toFixed(1)}m</td>
+              ${cols.slice(1).map(c => `<td class="num-cell">${c.key === 'price' ? `£${Number(p[c.key] || 0).toFixed(1)}m` : Number(p[c.key] || 0).toFixed(c.key === 'defCon' || c.key === 'form' ? 1 : 2)}</td>`).join('')}
             </tr>`
           )
           .join('');
