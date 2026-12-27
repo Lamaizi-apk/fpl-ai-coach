@@ -174,88 +174,27 @@
   }
 
   // Long-Term Transfer Planner (GW+1 .. GW+6)
+// ... existing code ...
   function renderPlanner() {
     if (!state.bootstrap || !state.squad.length) return;
     const startGw = state.nextEvent ? state.nextEvent.id : state.currentGw + 1;
-    const gws = Array.from({ length: 6 }, (_, i) => startGw + i);
-    if (!state.plannerGw || !gws.includes(state.plannerGw)) {
-      state.plannerGw = gws[0];
-    }
-
-    const pillsEl = $('plannerGwPills');
-    if (pillsEl) {
-      pillsEl.innerHTML = gws
-        .map(
-          (gw) =>
-            `<button type="button" class="pill-btn ${gw === state.plannerGw ? 'active' : ''}" data-gw="${gw}">${escapeHtml(t('gwPrefix'))} ${gw}</button>`
-        )
-        .join('');
-      pillsEl.querySelectorAll('.pill-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          state.plannerGw = Number(btn.dataset.gw);
-          renderPlanner();
-        });
-      });
-    }
-
-    const proj = window.FplApi.computeProjectedPlannerState(
-      state.squad,
-      state.bank,
-      state.planByGw,
-      state.bootstrap,
-      state.fixtures,
-      startGw,
-      state.plannerGw
-    );
-
-    // Summary Bar
-    const summaryBarEl = $('plannerSummaryBar');
-    if (summaryBarEl) {
-      summaryBarEl.innerHTML = `
-        <div class="planner-summary">
-          <button type="button" class="mini-btn" id="prevGwBtn">&lt;</button>
-          <span>${t('gwPrefix')} ${state.plannerGw}</span>
-          <button type="button" class="mini-btn" id="nextGwBtn">&gt;</button>
-          <div>${t('freeTransfers')}: ${proj.freeTransfers} | ${t('hitWarning')}: ${proj.hitPoints}</div>
-          <div>${t('projectedBank')}: £${proj.bank.toFixed(1)}m | xPts: ${proj.projectedSquad.reduce((sum, p) => sum + p.epNext, 0).toFixed(1)}</div>
-        </div>
-      `;
-      $('prevGwBtn').addEventListener('click', () => { if (state.plannerGw > startGw) { state.plannerGw--; renderPlanner(); } });
-      $('nextGwBtn').addEventListener('click', () => { if (state.plannerGw < startGw + 5) { state.plannerGw++; renderPlanner(); } });
-    }
-
-    // Pitch Layout
+    // ...
+    // Pitch Layout (Reusing Squad Pitch Design)
     const pitchEl = $('plannerPitch');
     if (pitchEl) {
-      const starters = proj.projectedSquad.filter((p) => p.positionIndex <= 11);
-      const bench = proj.projectedSquad.filter((p) => p.positionIndex > 11);
+      const starters = proj.projectedSquad.filter((p) => p.isStarter);
+      const bench = proj.projectedSquad.filter((p) => !p.isStarter);
 
       const rows = [1, 2, 3, 4].map((posType) => {
         const players = starters.filter((p) => p.elementType === posType);
-        return `<div class="pitch-row">${players.map(p => `
-          <div class="player-node" data-id="${p.id}">
-             <div class="player-name">${escapeHtml(p.name)}</div>
-             <div class="planner-actions">
-                <button class="mini-btn" onclick="openActionModal(${p.id})">⚙️</button>
-             </div>
-          </div>
-        `).join('')}</div>`;
+        return `<div class="pitch-row">${players.map(renderPlayerCard).join('')}</div>`;
       });
-      pitchEl.innerHTML = rows.join('') + `<div class="bench-row">${bench.map(p => `<div class="player-node">${p.name}</div>`).join('')}</div>`;
+      pitchEl.innerHTML = `<div class="pitch-container">${rows.join('')}</div>` + `<div class="bench-wrap"><h3 class="bench-title">${t('bench')}</h3><div class="bench-row">${bench.map(renderPlayerCard).join('')}</div></div>`;
     }
-
-    // Chips
-    const chipsEl = $('plannerChips');
-    if (chipsEl) {
-      chipsEl.innerHTML = `
-        <button class="chip-btn">Wildcard</button>
-        <button class="chip-btn">Free Hit</button>
-        <button class="chip-btn">Bench Boost</button>
-        <button class="chip-btn">Triple Captain</button>
-      `;
-    }
-
+    // ... rest of planner ...
   }
+// ... existing code ...
+
 
   function openReplacementModal(outPlayer, proj) {
     const modal = $('plannerModal');
@@ -339,17 +278,20 @@
       20
     );
 
+    // Stats Table
     const pHead = $('playersStatsHead');
     const pBody = $('playersStatsBody');
     if (pHead && pBody) {
+      const isGkp = state.statsPos === 'GKP';
       pHead.innerHTML = `
         <tr>
           <th class="fdr-sticky">${escapeHtml(t('playerCol'))}</th>
-          <th>${state.statsPos === 'GKP' ? 'Saves' : 'xGI'}</th>
-          <th>${state.statsPos === 'GKP' ? 'CS' : 'xG'}</th>
-          <th>${state.statsPos === 'GKP' ? 'xGC' : 'xA'}</th>
+          <th>${isGkp ? 'Saves' : 'xGI'}</th>
+          <th>${isGkp ? 'CS' : 'xG'}</th>
+          <th>${isGkp ? 'xGC' : 'xA'}</th>
           <th>DefCon</th>
           <th>${escapeHtml(t('formLabel'))}</th>
+          <th>${escapeHtml(t('priceLabel'))}</th>
         </tr>
       `;
       pBody.innerHTML = players
@@ -357,11 +299,12 @@
           (p) => `
           <tr>
             <td class="fdr-sticky">${escapeHtml(p.name)} <span style="color:var(--text-muted);font-size:10px;">${escapeHtml(p.team)}</span></td>
-            <td class="num-cell" style="color:var(--accent-emerald);">${state.statsPos === 'GKP' ? p.saves : p.xgi.toFixed(2)}</td>
-            <td class="num-cell">${state.statsPos === 'GKP' ? p.cleanSheets : p.xg.toFixed(2)}</td>
-            <td class="num-cell">${state.statsPos === 'GKP' ? p.xgc.toFixed(2) : p.xa.toFixed(2)}</td>
+            <td class="num-cell" style="color:var(--accent-emerald);">${isGkp ? p.saves : p.xgi.toFixed(2)}</td>
+            <td class="num-cell">${isGkp ? p.cleanSheets : p.xg.toFixed(2)}</td>
+            <td class="num-cell">${isGkp ? p.xgc.toFixed(2) : p.xa.toFixed(2)}</td>
             <td class="num-cell">${p.defCon.toFixed(1)}</td>
             <td class="num-cell">${p.form.toFixed(1)}</td>
+            <td class="num-cell">£${p.price.toFixed(1)}m</td>
           </tr>`
         )
         .join('');
