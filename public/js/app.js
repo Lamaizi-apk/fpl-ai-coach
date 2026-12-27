@@ -27,6 +27,7 @@
     // Stats state
     statsPos: 'ALL',
     statsSort: 'xgi',
+    statsSortDir: 'desc',
 
     // Best Picks state
     bestPicksGw: null
@@ -221,12 +222,16 @@
       const summaryBarEl = $('plannerSummaryBar');
       if (summaryBarEl) {
         summaryBarEl.innerHTML = `
-          <div class="planner-summary">
+          <div class="planner-gw-switcher">
             <button type="button" class="mini-btn" id="prevGwBtn">&lt;</button>
             <span>${t('gwPrefix')} ${state.plannerGw}</span>
             <button type="button" class="mini-btn" id="nextGwBtn">&gt;</button>
-            <div>${t('freeTransfers')}: ${proj.freeTransfers} | ${t('hitWarning')}: ${proj.hitPoints}</div>
-            <div>${t('projectedBank')}: £${Number(proj.bank || 0).toFixed(1)}m | xPts: ${proj.projectedSquad.reduce((sum, p) => sum + Number(p.epNext || 0), 0).toFixed(1)}</div>
+          </div>
+          <div class="planner-summary-grid">
+            <div class="stat-card"><div class="stat-label">FT</div><div class="stat-value">${proj.freeTransfers}</div></div>
+            <div class="stat-card"><div class="stat-label">HIT</div><div class="stat-value">${proj.hitPoints}</div></div>
+            <div class="stat-card"><div class="stat-label">BANK</div><div class="stat-value">£${Number(proj.bank || 0).toFixed(1)}m</div></div>
+            <div class="stat-card"><div class="stat-label">xPts</div><div class="stat-value">${proj.projectedSquad.reduce((sum, p) => sum + Number(p.epNext || 0), 0).toFixed(1)}</div></div>
           </div>
         `;
         $('prevGwBtn').addEventListener('click', () => { if (state.plannerGw > startGw) { state.plannerGw--; renderPlanner(); } });
@@ -292,7 +297,6 @@
           return el;
       })();
 
-      // Initial render shell if just created
       if (!browserEl.innerHTML) {
           browserEl.innerHTML = `
               <h3 class="modal-title">Transfer Market</h3>
@@ -300,10 +304,55 @@
               <div id="browserPosPills" class="pill-strip"></div>
               <div id="browserList" class="modal-scroll"></div>
           `;
+
+          $('browserSearch').addEventListener('input', () => updateBrowser(proj));
       }
 
-      // Populate... (simplified for brevity)
-      browserEl.querySelector('#browserList').innerHTML = '<p>Search/filter for players to add to your plan.</p>';
+      const posPills = $('browserPosPills');
+      if (!posPills.innerHTML) {
+          ['All', 'GKP', 'DEF', 'MID', 'FWD'].forEach(pos => {
+              const btn = document.createElement('button');
+              btn.className = `pill-btn ${pos === 'All' ? 'active' : ''}`;
+              btn.textContent = pos;
+              btn.dataset.pos = pos;
+              btn.addEventListener('click', () => {
+                  posPills.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b === btn));
+                  updateBrowser(proj);
+              });
+              posPills.appendChild(btn);
+          });
+      }
+
+      updateBrowser(proj);
+  }
+
+  function updateBrowser(proj) {
+      const searchTerm = $('browserSearch').value.toLowerCase();
+      const pos = $('browserPosPills').querySelector('.pill-btn.active').dataset.pos;
+      const elements = state.bootstrap?.elements || [];
+      const teamMap = new Map((state.bootstrap?.teams || []).map((t) => [t.id, t]));
+
+      const filtered = elements.filter(e => {
+          const nameMatch = e.web_name.toLowerCase().includes(searchTerm) ||
+                            e.first_name.toLowerCase().includes(searchTerm) ||
+                            e.second_name.toLowerCase().includes(searchTerm);
+          const posMatch = pos === 'All' || {'GKP': 1, 'DEF': 2, 'MID': 3, 'FWD': 4}[pos] === e.element_type;
+          return nameMatch && posMatch;
+      });
+
+      const matches = filtered
+          .map(e => window.FplApi.mapElementToPlayer(e, teamMap, state.fixtures, state.plannerGw))
+          .sort((a, b) => b.form - a.form)
+          .slice(0, 25);
+
+      $('browserList').innerHTML = matches.map(p => `
+          <div class="planner-row">
+            <div class="planner-row-main">
+              <div class="planner-row-name">${escapeHtml(p.name)} <span style="color:var(--text-secondary);font-size:11px;">(${escapeHtml(p.team)})</span></div>
+              <div class="planner-row-sub">£${p.price.toFixed(1)}m · Form ${p.form} · ${escapeHtml(p.position)}</div>
+            </div>
+          </div>
+      `).join('');
   }
 
 // ... existing code ...
