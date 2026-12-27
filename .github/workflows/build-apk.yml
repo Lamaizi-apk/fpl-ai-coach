@@ -48,9 +48,12 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug
 
+      - name: Rename APK
+        run: mv android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/FPL-AI-Coach.apk
+
       - name: Upload app-debug.apk artifact
         uses: actions/upload-artifact@v4
         with:
           name: fpl-ai-coach-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/debug/FPL-AI-Coach.apk
           if-no-files-found: error
