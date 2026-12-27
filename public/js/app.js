@@ -128,7 +128,9 @@
       if (!state.bootstrap || !state.bootstrap.elements?.length) {
         banner.textContent = state.hasError ? t('offlineNotice') : t('loading');
       } else {
-        banner.textContent = `${teamLabel}${state.isFallback || state.hasError ? t('offlineNotice') : t('liveNotice')}`;
+        let statusText = state.isFallback || state.hasError ? t('offlineNotice') : t('liveNotice');
+        if (state.dataSource) statusText += ` (${state.dataSource})`;
+        banner.textContent = `${teamLabel}${statusText}`;
       }
     }
   }
@@ -749,6 +751,7 @@
       state.totalPoints = hist.total_points ?? entry.summary_overall_points ?? 0;
       state.gwPoints = hist.points ?? 0;
       state.isFallback = Boolean(state.bootstrap?._fallback || entry?._fallback || picks?._fallback);
+      state.dataSource = state.bootstrap?._source || picks?._source || entry?._source || 'unknown';
       state.hasError = false;
 
       renderAll();
@@ -756,6 +759,7 @@
       console.error('Failed loading team:', err);
       state.hasError = true;
       state.isFallback = true;
+      state.dataSource = 'error';
       renderAll();
     } finally {
       if (btn) {
@@ -813,6 +817,7 @@
       state.fixtures = Array.isArray(fixtures) ? fixtures : [];
       state.nextEvent = window.FplApi.getNextEvent(bootstrap.events || []);
       state.isFallback = Boolean(bootstrap._fallback);
+      state.dataSource = bootstrap._source || 'unknown';
       state.hasError = false;
 
       startCountdown();
@@ -832,6 +837,7 @@
       console.error('Bootstrap error:', err);
       state.hasError = true;
       state.isFallback = true;
+      state.dataSource = 'error';
       renderAll();
     }
   }

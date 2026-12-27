@@ -37,6 +37,23 @@ window.FplApi = (() => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9000);
     try {
+      if (isCapacitorNative() && window.Capacitor?.Plugins?.CapacitorHttp) {
+        const res = await window.Capacitor.Plugins.CapacitorHttp.request({
+          method: options.method || 'GET',
+          url,
+          headers: {
+            Accept: 'application/json',
+            ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+            ...(options.headers || {})
+          },
+          data: options.body
+        });
+        if (res.status < 200 || res.status >= 300) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        return { data: typeof res.data === 'string' ? JSON.parse(res.data) : res.data };
+      }
+
       const res = await fetch(url, {
         ...options,
         signal: controller.signal,
@@ -47,13 +64,15 @@ window.FplApi = (() => {
         }
       });
       if (!res.ok) {
-        throw new Error(`HTTP ${res.status} on ${url}`);
+        throw new Error(`HTTP ${res.status}`);
       }
       const data = await res.json();
       if (!data || typeof data !== 'object') {
-        throw new Error(`Invalid JSON from ${url}`);
+        throw new Error(`Invalid JSON`);
       }
-      return data;
+      return { data };
+    } catch (err) {
+      return { error: err.message };
     } finally {
       clearTimeout(timer);
     }
@@ -123,7 +142,7 @@ window.FplApi = (() => {
       { id: 25, web_name: 'N.Jackson', first_name: 'Nicolas', second_name: 'Jackson', element_type: 4, team: 6, now_cost: 82, form: '5.9', total_points: 92, ep_next: '5.8', expected_goals: '8.90', expected_assists: '2.40', expected_goal_involvements: '11.30', expected_goals_conceded: '19.50', status: 'a' }
     ];
 
-    return { events, teams, elements, _fallback: true };
+    return { events, teams, elements, _fallback: true, _source: 'fallback' };
   }
 
   function buildClientFallbackFixtures() {
@@ -148,6 +167,7 @@ window.FplApi = (() => {
         });
       });
     }
+    fixtures._source = 'fallback';
     return fixtures;
   }
 
@@ -159,7 +179,8 @@ window.FplApi = (() => {
       current_event: 18,
       last_deadline_bank: 18,
       last_deadline_value: 1024,
-      _fallback: true
+      _fallback: true,
+      _source: 'fallback'
     };
   }
 
@@ -183,35 +204,34 @@ window.FplApi = (() => {
         { element: 11, position: 14, multiplier: 0, is_captain: false, is_vice_captain: false },
         { element: 12, position: 15, multiplier: 0, is_captain: false, is_vice_captain: false }
       ],
-      _fallback: true
+      _fallback: true,
+      _source: 'fallback'
     };
   }
 
   async function fetchFplWithFallback(backendPath, directPath, fallbackFactory) {
     const base = getApiBaseUrl();
     if (base || !isCapacitorNative()) {
-      try {
-        const data = await requestJson(`${base}${backendPath}`);
-        if (data && (data.elements || Array.isArray(data) || data.id || data.picks)) {
-          return data;
-        }
-      } catch (err) {
-        console.warn(`[FplApi] Backend unreachable (${backendPath}):`, err.message);
+      const { data, error } = await requestJson(`${base}${backendPath}`);
+      if (data && (data.elements || Array.isArray(data) || data.id || data.picks)) {
+        data._source = 'backend';
+        return data;
       }
+      console.warn(`[FplApi] Backend unreachable (${backendPath}):`, error);
     }
 
     if (isCapacitorNative()) {
-      try {
-        const data = await requestJson(`${FPL_DIRECT_BASE}${directPath}`);
-        if (data && (data.elements || Array.isArray(data) || data.id || data.picks)) {
-          return data;
-        }
-      } catch (err) {
-        console.warn(`[FplApi] Direct FPL API unreachable (${directPath}):`, err.message);
+      const { data, error } = await requestJson(`${FPL_DIRECT_BASE}${directPath}`);
+      if (data && (data.elements || Array.isArray(data) || data.id || data.picks)) {
+        data._source = 'direct';
+        return data;
       }
+      console.warn(`[FplApi] Direct FPL API unreachable (${directPath}):`, error);
     }
 
-    return fallbackFactory();
+    const fallback = fallbackFactory();
+    fallback._source = 'fallback';
+    return fallback;
   }
 
   async function fetchBootstrap() {
