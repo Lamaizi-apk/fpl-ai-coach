@@ -1057,7 +1057,7 @@
                 <div class="pitch-container" style="margin-bottom: 10px;">
                     ${[1, 2, 3, 4].map(pos => `
                         <div class="pitch-row">
-                            ${players.filter(p => elementsMap.get(p.id).element_type === pos).map(p => {
+                            ${players.filter(p => elementsMap.get(p.id).element_type === pos && p.stats.minutes > 0).map(p => {
                                 const el = elementsMap.get(p.id);
                                 return `<div class="player-node" onclick="alert('${el.web_name}: Pts ${p.stats.total_points}, Min ${p.stats.minutes}')">
                                     <div class="player-name">${el.web_name}</div>
@@ -1089,20 +1089,20 @@
                         <div class="stat-value">${elementsMap.get(p.id).web_name} (${p.stats.bps})</div>
                     </div>
                 `).join('')}</div>
-                <div style="display: flex; gap: 10px;">
+                <div class="pitch-layout">
                     ${renderPitch(match.team_h, homePlayers)}
                     ${renderPitch(match.team_a, awayPlayers)}
                 </div>
                 <div class="fdr-scroll-wrap" style="margin-top:10px;">
-                    <table class="stats-table">
+                    <table class="stats-table" id="liveStatsTable">
                         <thead>
                             <tr>
-                                <th onclick="state.liveSortKey='name'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Player</th>
-                                <th onclick="state.liveSortKey='team'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Team</th>
-                                <th onclick="state.liveSortKey='min'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Min</th>
-                                <th onclick="state.liveSortKey='pts'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Pts</th>
-                                <th onclick="state.liveSortKey='defCon'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">DefCon</th>
-                                <th onclick="state.liveSortKey='bps'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">BPS</th>
+                                <th data-sort-key="name">Player ${state.liveSortKey === 'name' ? (state.liveSortDir === 'asc' ? '▲' : '▼') : ''}</th>
+                                <th data-sort-key="team">Team ${state.liveSortKey === 'team' ? (state.liveSortDir === 'asc' ? '▲' : '▼') : ''}</th>
+                                <th data-sort-key="min">Min ${state.liveSortKey === 'min' ? (state.liveSortDir === 'asc' ? '▲' : '▼') : ''}</th>
+                                <th data-sort-key="pts">Pts ${state.liveSortKey === 'pts' ? (state.liveSortDir === 'asc' ? '▲' : '▼') : ''}</th>
+                                <th data-sort-key="defCon">DefCon ${state.liveSortKey === 'defCon' ? (state.liveSortDir === 'asc' ? '▲' : '▼') : ''}</th>
+                                <th data-sort-key="bps">BPS ${state.liveSortKey === 'bps' ? (state.liveSortDir === 'asc' ? '▲' : '▼') : ''}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1147,6 +1147,21 @@
             });
             $('matchDetails').innerHTML = renderTable(matchElements, match);
         };
+
+        container.addEventListener('click', (e) => {
+            const th = e.target.closest('th[data-sort-key]');
+            if (th) {
+                const key = th.dataset.sortKey;
+                if (state.liveSortKey === key) {
+                    state.liveSortDir = state.liveSortDir === 'desc' ? 'asc' : 'desc';
+                } else {
+                    state.liveSortKey = key;
+                    state.liveSortDir = 'desc';
+                }
+                const matchId = container.querySelector('.pill-btn.active').dataset.matchId;
+                window.renderMatchDetails(matchId);
+            }
+        });
 
         window.renderMatchDetails(firstMatch.id);
         container.querySelectorAll('.pill-btn').forEach(btn => {

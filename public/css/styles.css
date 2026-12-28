@@ -338,6 +338,12 @@ input {
   overflow: hidden;
 }
 
+.pitch-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .pitch-half-line {
   position: absolute;
   left: 0;
