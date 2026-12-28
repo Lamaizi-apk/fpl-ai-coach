@@ -33,7 +33,9 @@
     bestPicksGw: null,
 
     // Live state
-    liveGw: null
+    liveGw: null,
+    liveSortKey: 'pts',
+    liveSortDir: 'desc'
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1041,59 +1043,45 @@
 
         const elementsMap = new Map((state.bootstrap.elements || []).map(e => [e.id, e]));
         const teamsMap = new Map((state.bootstrap.teams || []).map(t => [t.id, t]));
-
         const gwFixtures = fixtures.filter(f => f.event === state.liveGw);
 
-        // Match Selector Pills
-        const matchSwitcherHtml = `
-            <div class="pill-strip" style="margin-bottom:10px;">
-                ${gwFixtures.map((f, i) => {
-                    const home = teamsMap.get(f.team_h);
-                    const away = teamsMap.get(f.team_a);
-                    return `<button type="button" class="pill-btn ${i === 0 ? 'active' : ''}" data-match-id="${f.id}">
-                        ${home.short_name} ${f.team_h_score || 0} - ${f.team_a_score || 0} ${away.short_name}
-                    </button>`;
-                }).join('')}
-            </div>
-        `;
-
-        // We'll just render the first match for now, or handle selection.
-        // For anewpla-style, I'll need to update this logic if multiple matches are on.
-        // Let's implement the match-specific section for the first match.
         const firstMatch = gwFixtures[0];
         if (!firstMatch) {
             container.innerHTML = `<div class="card">No fixtures found for GW ${state.liveGw}.</div>`;
             return;
         }
 
-        // Logic for BPS, Goals, Assists, YC, DefCon
-        const matchElements = (liveData.elements || []).filter(e => {
-            const el = elementsMap.get(e.id);
-            return el && (el.team === firstMatch.team_h || el.team === firstMatch.team_a);
-        });
+        const renderPitch = (teamId, players) => {
+            const positions = { 1: 'GKP', 2: 'DEF', 3: 'MID', 4: 'FWD' };
+            return `
+                <div class="pitch-container" style="margin-bottom: 10px;">
+                    ${[1, 2, 3, 4].map(pos => `
+                        <div class="pitch-row">
+                            ${players.filter(p => elementsMap.get(p.id).element_type === pos).map(p => {
+                                const el = elementsMap.get(p.id);
+                                return `<div class="player-node" onclick="alert('${el.web_name}: Pts ${p.stats.total_points}, Min ${p.stats.minutes}')">
+                                    <div class="player-name">${el.web_name}</div>
+                                    <div class="player-meta">${p.stats.total_points}</div>
+                                </div>`;
+                            }).join('')}
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        };
 
-        // BPS
-        const bps = [...matchElements].sort((a,b) => b.stats.bps - a.stats.bps).slice(0, 3);
-
-        // ... etc (the implementation is quite long) ...
-
-        container.innerHTML = `
-            <div class="card">
-                <h2 class="section-title">Live Matchday GW ${state.liveGw}</h2>
-                ${matchSwitcherHtml}
-                <div id="matchDetails"></div>
-            </div>
-        `;
-
-        const renderMatchDetails = (matchId) => {
-            const match = gwFixtures.find(f => f.id == matchId);
-            const matchElements = (liveData.elements || []).filter(e => {
-                const el = elementsMap.get(e.id);
-                return el && (el.team === match.team_h || el.team === match.team_a);
+        const renderTable = (matchElements, match) => {
+            const sorted = [...matchElements].sort((a, b) => {
+                const valA = state.liveSortKey === 'pts' ? a.stats.total_points : state.liveSortKey === 'bps' ? a.stats.bps : a.stats.defensive_contribution || 0;
+                const valB = state.liveSortKey === 'pts' ? b.stats.total_points : state.liveSortKey === 'bps' ? b.stats.bps : b.stats.defensive_contribution || 0;
+                return state.liveSortDir === 'desc' ? valB - valA : valA - valB;
             });
-            const bps = [...matchElements].sort((a,b) => b.stats.bps - a.stats.bps).slice(0, 3);
+            const bps = [...matchElements].sort((a, b) => b.stats.bps - a.stats.bps).slice(0, 3);
 
-            $('matchDetails').innerHTML = `
+            const homePlayers = matchElements.filter(e => elementsMap.get(e.id).team === match.team_h);
+            const awayPlayers = matchElements.filter(e => elementsMap.get(e.id).team === match.team_a);
+
+            return `
                 <h3 class="section-sub">BPS Top 3</h3>
                 <div class="stats-strip">${bps.map((p,i) => `
                     <div class="stat-card">
@@ -1101,16 +1089,24 @@
                         <div class="stat-value">${elementsMap.get(p.id).web_name} (${p.stats.bps})</div>
                     </div>
                 `).join('')}</div>
-
+                <div style="display: flex; gap: 10px;">
+                    ${renderPitch(match.team_h, homePlayers)}
+                    ${renderPitch(match.team_a, awayPlayers)}
+                </div>
                 <div class="fdr-scroll-wrap" style="margin-top:10px;">
                     <table class="stats-table">
                         <thead>
                             <tr>
-                                <th>Player</th><th>Team</th><th>Min</th><th>Pts</th><th>DefCon</th><th>BPS</th>
+                                <th onclick="state.liveSortKey='name'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Player</th>
+                                <th onclick="state.liveSortKey='team'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Team</th>
+                                <th onclick="state.liveSortKey='min'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Min</th>
+                                <th onclick="state.liveSortKey='pts'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">Pts</th>
+                                <th onclick="state.liveSortKey='defCon'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">DefCon</th>
+                                <th onclick="state.liveSortKey='bps'; state.liveSortDir=state.liveSortDir==='desc'?'asc':'desc'; renderMatchDetails(${match.id})">BPS</th>
                             </tr>
                         </thead>
                         <tbody>
-                            ${matchElements.map(e => {
+                            ${sorted.map(e => {
                                 const el = elementsMap.get(e.id);
                                 return `<tr>
                                     <td>${el.web_name}</td>
@@ -1127,12 +1123,37 @@
             `;
         };
 
-        renderMatchDetails(firstMatch.id);
+        container.innerHTML = `
+            <div class="card">
+                <h2 class="section-title">Live Matchday GW ${state.liveGw}</h2>
+                <div id="matchSwitcher" class="pill-strip" style="margin-bottom:10px;">
+                    ${gwFixtures.map((f, i) => {
+                        const home = teamsMap.get(f.team_h);
+                        const away = teamsMap.get(f.team_a);
+                        return `<button type="button" class="pill-btn ${i === 0 ? 'active' : ''}" data-match-id="${f.id}">
+                            ${home.short_name} ${f.team_h_score || 0} - ${f.team_a_score || 0} ${away.short_name}
+                        </button>`;
+                    }).join('')}
+                </div>
+                <div id="matchDetails"></div>
+            </div>
+        `;
+
+        window.renderMatchDetails = (matchId) => {
+            const match = gwFixtures.find(f => f.id == matchId);
+            const matchElements = (liveData.elements || []).filter(e => {
+                const el = elementsMap.get(e.id);
+                return el && (el.team === match.team_h || el.team === match.team_a);
+            });
+            $('matchDetails').innerHTML = renderTable(matchElements, match);
+        };
+
+        window.renderMatchDetails(firstMatch.id);
         container.querySelectorAll('.pill-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 container.querySelectorAll('.pill-btn').forEach(b => b.classList.remove('active'));
                 e.target.classList.add('active');
-                renderMatchDetails(e.target.dataset.matchId);
+                window.renderMatchDetails(e.target.dataset.matchId);
             });
         });
 

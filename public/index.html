@@ -217,9 +217,27 @@
           </form>
         </div>
       </section>
+
+      <!-- 6. Live View -->
+      <section id="view-live" class="view-section" aria-labelledby="liveHeading">
+        <div class="card">
+            <h2 id="liveHeading" class="section-title">Live Matchday</h2>
+            <div id="liveFixtures" class="pill-strip"></div>
+            <div id="liveControls" class="stats-controls">
+                <div id="livePosPills" class="pill-strip"></div>
+                <button id="refreshLiveBtn" class="mini-btn">Refresh</button>
+            </div>
+            <div class="fdr-scroll-wrap">
+                <table class="stats-table">
+                    <thead id="liveStatsHead"></thead>
+                    <tbody id="liveStatsBody"></tbody>
+                </table>
+            </div>
+        </div>
+      </section>
     </main>
 
-    <!-- Bottom Navigation (5 Tabs) -->
+    <!-- Bottom Navigation -->
     <nav class="bottom-nav" aria-label="Primary Navigation">
       <div class="bottom-nav-inner">
         <button type="button" class="nav-btn active" data-tab="squad">
@@ -250,25 +268,7 @@
     </nav>
   </div>
 
-  <!-- Live View -->
-  <section id="view-live" class="view-section" aria-labelledby="liveHeading">
-    <div class="card">
-        <h2 id="liveHeading" class="section-title">Live Matchday</h2>
-        <div id="liveFixtures" class="pill-strip"></div>
-        <div id="liveControls" class="stats-controls">
-            <div id="livePosPills" class="pill-strip"></div>
-            <button id="refreshLiveBtn" class="mini-btn">Refresh</button>
-        </div>
-        <div class="fdr-scroll-wrap">
-            <table class="stats-table">
-                <thead id="liveStatsHead"></thead>
-                <tbody id="liveStatsBody"></tbody>
-            </table>
-        </div>
-    </div>
-  </section>
-
-  <!-- Replacement Picker Modal (for Planner) -->
+  <!-- Modals -->
   <div id="plannerModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="plannerModalTitle">
     <div class="modal-card">
       <h2 id="plannerModalTitle" class="modal-title" data-i18n="pickReplacement">Pick Replacement</h2>
@@ -280,7 +280,6 @@
     </div>
   </div>
 
-  <!-- Settings Modal -->
   <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
     <div class="modal-card">
       <h2 id="settingsModalTitle" class="modal-title" data-i18n="settingsTitle">App Settings</h2>
